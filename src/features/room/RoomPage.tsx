@@ -65,6 +65,9 @@ export default function RoomPage() {
   const grantGameReward = useProgressionStore((state) => state.grantGameReward);
   const savedNickname = useSessionStore((state) => state.currentNickname);
   const currentNickname = authUser?.nickname.trim() || savedNickname.trim();
+  const showInitialHint = useSessionStore((state) =>
+    state.initialHintPreferences[JSON.stringify([roomName, currentNickname])] ?? false);
+  const setInitialHintPreference = useSessionStore((state) => state.setInitialHintPreference);
   const setCurrentNickname = useSessionStore(
     (state) => state.setCurrentNickname,
   );
@@ -313,6 +316,8 @@ export default function RoomPage() {
     !Number.isFinite(hintRevealAtMs) ||
     hintRevealAtMs <= clock
   );
+  const isInitialHintVisible = showInitialHint && isAnswerPhase &&
+    Boolean(room.currentInitialHint?.trim());
   const hintCountdown =
     room.phase === "PLAYING" &&
     room.currentHint &&
@@ -545,6 +550,16 @@ export default function RoomPage() {
           </> : isPregame ? <>
             <h2>{room.phase === "COUNTDOWN" ? "곧 시작합니다" : "대기실"}</h2>
             <p>{room.map?.name ?? "맵 미선택"} · 방장 {room.hostNickname}</p>
+            <div className="room-play__preference">
+              <label>
+                <input type="checkbox" checked={showInitialHint}
+                  disabled={room.phase !== "LOBBY" || !currentPlayer?.connected}
+                  aria-describedby="room-initial-hint-help"
+                  onChange={(event) => setInitialHintPreference(roomName, currentNickname, event.target.checked)} />
+                <span>초성 힌트 보기</span>
+              </label>
+              <p id="room-initial-hint-help">게임 시작 전에 선택하세요. 한국어 정답의 초성은 힌트 공개 시 나에게만 표시됩니다.</p>
+            </div>
             {room.phase === "LOBBY" && <div className="room-play__actions">
               {!isHost && <button className="room-button" type="button" disabled={!canSendMessage} aria-pressed={isReady}
                 onClick={() => publishEvent("room.ready.set", { nickname: currentNickname, ready: !isReady })}>{readyLabel}</button>}
@@ -578,6 +593,10 @@ export default function RoomPage() {
             {isScoring ? <p className="room-play__reveal">{reveal || "다음 라운드를 준비하고 있습니다."}</p> :
               <p>{isHintVisible && room.currentHint ? formatHintText(room.currentHint) :
                 hintCountdown ? `힌트 공개까지 ${hintCountdown}초` : "공개된 힌트가 없습니다."}</p>}
+            {isInitialHintVisible && <section className="room-play__initial-hint" aria-labelledby="room-initial-hint-title">
+              <h2 id="room-initial-hint-title">초성 힌트</h2>
+              <p>{room.currentInitialHint}</p>
+            </section>}
             {isAnswerPhase && reveal && <p className="room-play__reveal"><strong>이번 정답</strong> {reveal}</p>}
             {isAnswerPhase && lastAnswer?.round === room.round && (
               <p className="room-play__reveal" role="status"><strong>직전 정답</strong> {lastAnswer.title} · {lastAnswer.nickname} +1점</p>

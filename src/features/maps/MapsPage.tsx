@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { MAP_STEPS, MapSongRow, MapWizard, YoutubeImportResults, type MapStep } from "./MapWizard";
 import type { YouTubePlayer } from "./types";
+import { buildAnswerInitialHint } from "./utils";
 import {
   createMap,
   deleteMap,
@@ -1467,8 +1468,8 @@ function collectMapFormIssues(
     {
       field: "clue",
       isInvalid: (song) => !song.clue,
-      message: (position) => `${position}번 곡의 힌트를 입력해 주세요.`,
-      fieldMessage: "힌트 문구를 입력해 주세요.",
+      message: (position) => `${position}번 곡의 일반 힌트를 입력해 주세요.`,
+      fieldMessage: "일반 힌트를 입력해 주세요.",
     },
     {
       field: "source",
@@ -1849,14 +1850,10 @@ export default function MapsPage() {
     value: string | boolean | null,
   ) => {
     setSongRows((current) =>
-      current.map((row) =>
-        row.id === rowId
-          ? {
-              ...row,
-              [field]: value,
-            }
-          : row,
-      ),
+      current.map((row) => {
+        if (row.id !== rowId) return row;
+        return { ...row, [field]: value };
+      }),
     );
   };
 
@@ -1999,8 +1996,11 @@ export default function MapsPage() {
     }
 
     const newRows: SongDraftRow[] = validEntries.map((entry) => {
+      const titles = [...new Set(
+        entry.title.split(",").map((title) => title.trim()).filter(Boolean),
+      )];
       const answers: string[] = [];
-      if (entry.answerType.includes("title")) answers.push(entry.title);
+      if (entry.answerType.includes("title")) answers.push(...titles);
       if (entry.answerType.includes("artist")) answers.push(entry.artist);
       if (entry.answerType.includes("work") && entry.work.trim())
         answers.push(entry.work.trim());
@@ -2008,7 +2008,7 @@ export default function MapsPage() {
       return {
         id: `song-${Date.now()}-${Math.random().toString(16).slice(2)}`,
         clue: "",
-        title: entry.title,
+        title: titles[0] ?? "",
         artist: entry.artist,
         answersText: answers.join(", "),
         audioSourceType: "youtube" as const,
@@ -2346,6 +2346,7 @@ export default function MapsPage() {
 
   const activeSongRow =
     songRows.find((row) => row.id === selectedSongRowId) ?? songRows[0];
+  const initialHint = buildAnswerInitialHint(activeSongRow?.answersText.split(",") ?? []);
   const activeSongIndex = activeSongRow
     ? songRows.findIndex((row) => row.id === activeSongRow.id)
     : -1;
@@ -3418,7 +3419,7 @@ export default function MapsPage() {
 
                   <div className="grid grid--two">
                     <label className="field">
-                      <span>힌트 문구 <em>필수</em></span>
+                      <span>일반 힌트 <em>필수</em></span>
                       <input
                         id="song-field-clue"
                         value={activeSongRow.clue}
@@ -3428,10 +3429,14 @@ export default function MapsPage() {
                         {...getFieldA11yProps(
                           "song-field-clue",
                           getFieldIssue("clue", activeSongIndex),
+                          "song-field-clue-hint",
                         )}
-                        placeholder="힌트: 일본 애니메이션 오프닝입니다."
+                        placeholder="예: 일본 드라마의 주제가입니다."
                         required
                       />
+                      <small className="field__hint" id="song-field-clue-hint">
+                        직접 작성하는 힌트입니다. 초성 힌트와 별도로 공개됩니다.
+                      </small>
                       <MapFieldError
                         fieldId="song-field-clue"
                         issue={getFieldIssue("clue", activeSongIndex)}
@@ -3467,6 +3472,21 @@ export default function MapsPage() {
                       />
                     </label>
                   </div>
+                  <label className="field">
+                    <span>초성 힌트 <small>자동</small></span>
+                    <input
+                      id="song-field-initial-hint"
+                      value={initialHint}
+                      readOnly
+                      aria-describedby="song-field-initial-hint-help"
+                      placeholder="한국어 정답을 입력하면 초성 힌트가 표시됩니다."
+                    />
+                    <small className="field__hint" id="song-field-initial-hint-help">
+                      {initialHint
+                        ? "첫 번째 한국어 정답에서 만듭니다. 게임 시작 전에 보기를 선택한 플레이어에게만 공개됩니다."
+                        : "한국어 정답이 없어 초성 힌트가 없습니다."}
+                    </small>
+                  </label>
                 </section>
 
                   <button className="button button--ghost" type="button" onClick={() => setMediaPanel("source")}>음원·미리듣기·구간 설정</button>
@@ -3480,7 +3500,7 @@ export default function MapsPage() {
                 <button className="button button--ghost" type="button" onClick={() => setIsRulesOpen(false)}>기본 규칙으로</button>
 <div className="rule-grid">              <article className="toggle-card">
                 <div>
-                  <strong>스킵 투표 인원</strong>
+                  <strong id="map-skip-votes-label">스킵 투표 인원</strong>
                   <p>
                     시간 종료 또는 스킵 규칙일 때 몇 명이 스킵에 동의하면 다음 곡으로
                     넘어갈지 정합니다.
@@ -3488,6 +3508,7 @@ export default function MapsPage() {
                 </div>
                 <input
                   id="map-field-skip-votes"
+                  aria-labelledby="map-skip-votes-label"
                   value={skipVotesRequired}
                   onChange={(event) => setSkipVotesRequired(event.target.value)}
                   {...getFieldA11yProps(
@@ -3534,13 +3555,14 @@ export default function MapsPage() {
                 <p>기본값을 그대로 쓰려면 확인 단계로 넘어가세요.</p>
             <div className="toggle-card">
               <div>
-                <strong>곡 순서</strong>
+                <strong id="map-song-order-label">곡 순서</strong>
                 <p>
                   제작자 순서는 편집기에 보이는 곡 순서를 그대로 쓰고, 랜덤은
                   게임 시작 시마다 순서를 섞습니다.
                 </p>
               </div>
               <select
+                aria-labelledby="map-song-order-label"
                 value={songOrderMode}
                 onChange={(event) =>
                   setSongOrderMode(event.target.value as MapSongOrderMode)
@@ -3574,13 +3596,14 @@ export default function MapsPage() {
 
               <article className="toggle-card">
                 <div>
-                  <strong>문제 모드</strong>
+                  <strong id="map-answer-mode-label">문제 모드</strong>
                   <p>
                     기본은 한 명만 점수를 가져가고, 개인전은 한 문제에서 여러 명이
                     점수를 얻을 수 있습니다.
                   </p>
                 </div>
                 <select
+                  aria-labelledby="map-answer-mode-label"
                   value={answerMode}
                   onChange={(event) => {
                     const nextMode = event.target.value as MapAnswerMode;
@@ -3597,13 +3620,14 @@ export default function MapsPage() {
 
               <article className="toggle-card">
                 <div>
-                  <strong>다음 곡 진행</strong>
+                  <strong id="map-round-flow-label">다음 곡 진행</strong>
                   <p>
                     즉시 넘어가거나, 시간 종료 또는 스킵까지 들은 뒤 넘기도록
                     정합니다.
                   </p>
                 </div>
                 <select
+                  aria-labelledby="map-round-flow-label"
                   value={roundFlowMode}
                   onChange={(event) =>
                     setRoundFlowMode(event.target.value as MapRoundFlowMode)

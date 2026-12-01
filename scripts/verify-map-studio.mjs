@@ -50,7 +50,7 @@ const mapSummary = {
 
 function contrastRatio(foreground, background) {
   const luminance = (color) => {
-    const values = color.match(/\d+/g).slice(0, 3).map(Number).map((value) => {
+    const values = color.match(/[\d.]+/g).slice(0, 3).map(Number).map((value) => {
       const channel = value / 255;
       return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
     });
@@ -194,9 +194,265 @@ async function fillSong(page, index) {
   await page.locator("#song-field-answers").fill(song.answers.join(", "));
 }
 
+async function verifyRulesContrast(page, name) {
+  const samples = await page.locator(".map-wizard__rules").evaluate((root) => {
+    const rgba = (color) => {
+      const values = color.match(/[\d.]+/g).map(Number);
+      return [...values.slice(0, 3), values[3] ?? 1];
+    };
+    const blend = (front, back) => front.slice(0, 3).map((value, i) =>
+      value * front[3] + back[i] * (1 - front[3]));
+    return [...root.querySelectorAll("strong, p, .toggle-card__switch span, .field > span, select, option, input:not([type=checkbox])")].map((element) => {
+      const ancestors = [];
+      for (let node = element; node; node = node.parentElement) ancestors.unshift(node);
+      let background = [255, 255, 255];
+      let opacity = 1;
+      for (const node of ancestors) {
+        const style = getComputedStyle(node);
+        background = blend(rgba(style.backgroundColor), background);
+        opacity *= Number(style.opacity);
+      }
+      const style = getComputedStyle(element);
+      const color = rgba(style.color);
+      color[3] *= opacity;
+      const rgb = (values) => `rgb(${values.join(", ")})`;
+      return {
+        text: element.value || element.textContent.trim(),
+        color: rgb(blend(color, background)),
+        background: rgb(background),
+      };
+    });
+  });
+  assert.ok(samples.length > 0, `${name} contains settings text`);
+  const ratios = samples.map((sample) => ({ ...sample, ratio: contrastRatio(sample.color, sample.background) }));
+  const lowest = ratios.reduce((a, b) => a.ratio < b.ratio ? a : b);
+  console.log(`${page.viewportSize().width}px ${name} contrast: minimum ${lowest.ratio.toFixed(2)}:1 across ${samples.length} text/control samples`);
+  for (const sample of ratios) {
+    assert.ok(sample.ratio >= 4.5, `${name} "${sample.text}" contrast ${sample.ratio.toFixed(2)}:1 (${sample.color} on ${sample.background})`);
+  }
+}
+
+async function verifyYoutubeTitles(browser, viewport) {
+  const { page, writes } = await preparePage(browser, viewport, []);
+  const cases = [
+    {
+      title: " , You Are My Everything , 유아마이에브리띵, You Are My Everything, , ",
+      artist: "Artist A, Artist B",
+      work: " Work A, Work B ",
+      sources: ["artist", "work"],
+      expectedTitle: "You Are My Everything",
+      expectedAnswersText: "You Are My Everything, 유아마이에브리띵, Artist A, Artist B, Work A, Work B",
+      expectedInitialHint: "ㅇㅇㅁㅇㅇㅂㄹㄸ",
+    },
+    {
+      title: " First title, Second title ",
+      artist: "Artist only",
+      sources: ["title", "artist"],
+      expectedTitle: "First title",
+      expectedAnswersText: "Artist only",
+      expectedInitialHint: "",
+    },
+    {
+      title: " Single title ",
+      artist: "Solo artist",
+      sources: [],
+      expectedTitle: "Single title",
+      expectedAnswersText: "Single title",
+      expectedInitialHint: "",
+    },
+    {
+      title: " , , ",
+      artist: "Empty title artist",
+      sources: ["artist"],
+      expectedTitle: "",
+      expectedAnswersText: "Empty title artist",
+      expectedInitialHint: "",
+      editedTitle: "Manual, title",
+    },
+    {
+      title: " , 봄날, Spring Day, 봄날 ",
+      artist: "테스트 가수",
+      sources: [],
+      expectedTitle: "봄날",
+      expectedAnswersText: "봄날, Spring Day",
+      expectedInitialHint: "ㅂㄴ",
+    },
+  ];
+  await page.route("**/api/songs/bulk-meta", (route) => route.fulfill({
+    json: cases.map(() => ({
+      youtubeUrl: makeSong(0).audioSourceValue, title: "Fetched title", artist: "Fetched artist", success: true,
+    })),
+  }));
+  await page.goto(`${origin}/create-map/basics`);
+  const wizard = page.locator(".map-wizard");
+  const button = (name) => wizard.getByRole("button", { name, exact: true });
+  const next = () => button("다음").click();
+  await page.locator("#map-field-name").fill("YouTube title aliases");
+  await page.locator("#map-field-description").fill("Comma-separated title verification");
+  await next();
+  await wizard.getByLabel("유튜브 URL (한 줄에 하나씩)").fill(
+    cases.map(() => makeSong(0).audioSourceValue).join("\n"),
+  );
+  await button("메타데이터 자동 조회").click();
+  const results = wizard.getByRole("region", { name: "유튜브 조회 결과" });
+  const titleInput = results.getByRole("textbox").nth(0);
+  const sourceLabels = { title: "제목", artist: "가수", work: "작품" };
+  for (const [index, testCase] of cases.entries()) {
+    await titleInput.fill(testCase.title);
+    await results.getByRole("textbox", { name: "가수", exact: true }).fill(testCase.artist);
+    if (testCase.work) await results.getByRole("textbox", { name: "작품", exact: true }).fill(testCase.work);
+    for (const source of testCase.sources) await button(`${sourceLabels[source]}을 정답에 포함`).click();
+    if (index === 0) {
+      await page.locator("#youtube-title-hint").waitFor({ state: "visible" });
+      assert.equal(await titleInput.getAttribute("aria-describedby"), "youtube-title-hint");
+      await measure(page, "02-youtube-titles", 3);
+    }
+    if (index < cases.length - 1) await button("다음 결과").click();
+  }
+  await button(`${cases.length}곡 담기`).click();
+  const displayedTitles = await wizard.locator(".map-wizard__song-title").allTextContents();
+  assert.equal(displayedTitles[0], "1. You Are My Everything");
+  assert.equal(displayedTitles[1], "2. First title");
+  await next();
+  for (const [index, testCase] of cases.entries()) {
+    assert.equal(await page.locator("#song-field-title").inputValue(), testCase.expectedTitle);
+    assert.equal(await page.locator("#song-field-answers").inputValue(), testCase.expectedAnswersText);
+    assert.equal(await page.locator("#song-field-artist").inputValue(), testCase.artist);
+    assert.equal(await page.locator("#song-field-clue").inputValue(), "", "ordinary hints are not auto-filled");
+    assert.equal(await page.locator("#song-field-initial-hint").inputValue(), testCase.expectedInitialHint);
+    await page.locator("#song-field-clue").fill(`일반 힌트 ${index + 1}`);
+    if (testCase.editedTitle) {
+      await next();
+      await page.locator("#song-field-title[aria-invalid=true]").waitFor();
+      await page.locator("#song-field-title").fill(testCase.editedTitle);
+      assert.equal(await page.locator("#song-field-clue").inputValue(), `일반 힌트 ${index + 1}`);
+      assert.equal(await page.locator("#song-field-initial-hint").inputValue(), testCase.expectedInitialHint);
+    }
+    await next();
+  }
+  await page.waitForURL("**/rules");
+  await button("확인 단계로").click();
+  await button("맵 만들기").click();
+  await page.waitForURL("**/maps");
+  assert.equal(writes.length, 1);
+  assert.deepEqual(
+    writes[0].body.songs.map(({ title, artist, answers, clue }) => ({ title, artist, answers, clue })),
+    cases.map((testCase, index) => ({
+      title: testCase.editedTitle ?? testCase.expectedTitle,
+      artist: testCase.artist,
+      answers: testCase.expectedAnswersText.split(", "),
+      clue: `일반 힌트 ${index + 1}`,
+    })),
+  );
+  console.log(`Passed mocked YouTube title aliases at ${viewport.width}px: trimmed unique aliases, first display title, title toggle off, single/empty titles, unchanged artist/work and manual title`);
+  console.log(`Passed separate YouTube initial hints at ${viewport.width}px: Korean answers only, ordinary hints remain manual`);
+  await page.context().close();
+}
+
+async function verifyInitialHintEditing(browser, viewport) {
+  const { page, writes } = await preparePage(browser, viewport, []);
+  await page.goto(`${origin}/create-map/basics`);
+  const wizard = page.locator(".map-wizard");
+  const button = (name) => wizard.getByRole("button", { name, exact: true });
+  const next = () => button("다음").click();
+  const title = page.locator("#song-field-title");
+  const clue = page.locator("#song-field-clue");
+  const answers = page.locator("#song-field-answers");
+  const initialHint = page.locator("#song-field-initial-hint");
+  await page.locator("#map-field-name").fill("별도 초성 힌트");
+  await page.locator("#map-field-description").fill("수동 힌트를 보존합니다.");
+  await next();
+  await button("+ 빈 곡").click();
+  await wizard.getByLabel("유튜브 URL (한 줄에 하나씩)").fill(makeSong(0).audioSourceValue);
+  await button("조회 없이 링크 담기").click();
+  await next();
+  assert.equal(await clue.inputValue(), "");
+  await title.fill("봄날");
+  assert.equal(await clue.inputValue(), "", "editing a title never fills the ordinary hint");
+  assert.equal(await initialHint.inputValue(), "", "display title alone is not an answer");
+  assert.equal(await initialHint.evaluate((input) => input.readOnly), true);
+  await page.getByText("한국어 정답이 없어 초성 힌트가 없습니다.", { exact: true }).waitFor();
+  await clue.fill("수동 힌트");
+  await title.fill("Lemon");
+  await page.locator("#song-field-artist").fill("다른 한국어 가수");
+  for (const [value, expected] of [
+    ["", ""],
+    ["Lemon, さくら, 桜, 2026", ""],
+    ["Lemon, 레몬", "ㄹㅁ"],
+    ["봄날, 레몬", "ㅂㄴ"],
+    [` , ${"봄날".normalize("NFD")}, Lemon`, "ㅂㄴ"],
+    ["English, 까딱 빠져 쐐기", "ㄲㄸ ㅃㅈ ㅆㄱ"],
+    ["English, 봄날 (Spring Day) 2026", "ㅂㄴ (****** ***) ****"],
+    ["BTS 다이너마이트 2.0 (Remix) ♥", "*** ㄷㅇㄴㅁㅇㅌ *.* (*****) *"],
+    ["봄날 😀 + ♥", "ㅂㄴ * * *"],
+    ["English, ㄹㅁ, 레몬", "ㄹㅁ"],
+    ["English, ㄳ, 레몬", "ㄹㅁ"],
+  ]) {
+    await answers.fill(value);
+    assert.equal(await initialHint.inputValue(), expected);
+    assert.equal(await clue.inputValue(), "수동 힌트", "answer edits never overwrite the ordinary hint");
+  }
+  await clue.fill("");
+  await title.fill("Lemon");
+  await answers.fill("Lemon, 레몬");
+  assert.equal(await clue.inputValue(), "", "deliberately cleared hints are not overwritten");
+  assert.equal(await initialHint.inputValue(), "ㄹㅁ");
+  await next();
+  await page.locator("#song-field-clue[aria-invalid=true]").waitFor();
+  await clue.fill("수동 힌트");
+  await button("음원·미리듣기·구간 설정").click();
+  await page.locator("#song-field-source").fill(makeSong(0).audioSourceValue);
+  await button("정답 입력으로").click();
+  await next();
+  await title.fill("さくら");
+  assert.equal(await clue.inputValue(), "");
+  await answers.fill("さくら, 사쿠라");
+  assert.equal(await initialHint.inputValue(), "ㅅㅋㄹ");
+  await clue.fill("일본의 봄 노래");
+  await page.locator("#song-field-artist").fill("가수");
+  await measure(page, "03-initial-hint", 5);
+  await button("이전 곡").click();
+  assert.equal(await clue.inputValue(), "수동 힌트");
+  await button("다음 곡").click();
+  assert.equal(await clue.inputValue(), "일본의 봄 노래");
+  await next();
+  await button("확인 단계로").click();
+  await button("맵 만들기").click();
+  await page.waitForURL("**/maps");
+  const created = writes[0].body;
+  assert.deepEqual(created.songs.map((song) => song.clue), ["수동 힌트", "일본의 봄 노래"]);
+  assert.deepEqual(created.songs.map((song) => song.answers), [["Lemon", "레몬"], ["さくら", "사쿠라"]]);
+  assert.ok(created.songs.every((song) => !("initialHint" in song)), "initial hints are derived, not stored in the map");
+  await page.route(/\/api\/v2\/maps\/1(?:\?|$)/, (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ json: { ...created, id: 1, songCount: 2 } })
+      : route.fallback());
+  await page.goto(`${origin}/edit-map/1/answers`);
+  assert.equal(await initialHint.inputValue(), "ㄹㅁ");
+  await title.fill("변경한 제목");
+  await answers.fill("Lemon, 봄날, 레몬");
+  assert.equal(await initialHint.inputValue(), "ㅂㄴ");
+  assert.equal(await clue.inputValue(), "수동 힌트");
+  await button("다음 곡").click();
+  await title.fill("봄날");
+  assert.equal(await initialHint.inputValue(), "ㅅㅋㄹ", "initial hints use answers rather than the changed title");
+  assert.equal(await clue.inputValue(), "일본의 봄 노래", "saved hints are preserved");
+  await wizard.getByRole("button", { name: "5. 확인 및 저장", exact: true }).click();
+  await button("변경 저장").click();
+  await page.waitForURL("**/maps");
+  assert.deepEqual(writes[1].body.songs.map((song) => song.clue), ["수동 힌트", "일본의 봄 노래"]);
+  assert.deepEqual(writes[1].body.songs[0].answers, ["Lemon", "봄날", "레몬"]);
+  console.log(`Passed initial-hint editing/save at ${viewport.width}px: first Korean answer, NFC/initials/mixed text, title independence, manual/cleared/saved ordinary hints preserved`);
+  await page.context().close();
+}
+
 const browser = await chromium.launch({ channel: process.env.MATO_BROWSER_CHANNEL || "msedge" });
 try {
   for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
+    if (!real) {
+      await verifyYoutubeTitles(browser, viewport);
+      await verifyInitialHintEditing(browser, viewport);
+    }
     const { page, writes, nonce } = real ? await localPage(browser, viewport) : await preparePage(browser, viewport, [mapSummary]);
     page.setDefaultTimeout(10000);
     if (!real) await page.goto(`${origin}/maps`);
@@ -250,7 +506,7 @@ try {
     await next();
     await page.locator("#song-field-title[aria-invalid=true]").waitFor();
     await fillSong(page, 0);
-    await measure(page, "03-answers", 4);
+    await measure(page, "03-answers", 5);
     await button("음원·미리듣기·구간 설정").click();
     await measure(page, "03-source", 2);
     await button("미리듣기·구간").click();
@@ -265,11 +521,22 @@ try {
     await button("다음 곡").click();
     assert.equal(await page.locator("#song-field-title").inputValue(), makeSong(1).title);
     await next();
+    await page.locator("#song-field-title").fill("변경한 일괄 추가 곡");
+    assert.equal(await page.locator("#song-field-clue").inputValue(), "힌트", "imported hints are preserved");
     await next();
     await page.waitForURL("**/rules");
     await measure(page, "04-rules", 4);
+    await verifyRulesContrast(page, "04-rules");
+    await wizard.getByRole("combobox", { name: "문제 모드", exact: true }).selectOption("multi-score");
+    assert.equal(await wizard.getByRole("combobox", { name: "다음 곡 진행", exact: true }).isDisabled(), true);
+    await wizard.getByRole("checkbox", { name: "보임", exact: true }).uncheck();
+    await verifyRulesContrast(page, "04-rules-disabled");
+    await wizard.getByRole("checkbox", { name: "숨김", exact: true }).check();
+    await wizard.getByRole("combobox", { name: "문제 모드", exact: true }).selectOption("single-lock");
+    await wizard.getByRole("combobox", { name: "다음 곡 진행", exact: true }).selectOption("advance-on-correct");
     await button("시간·스킵·힌트 설정").click();
     await measure(page, "04-extra", 3);
+    await verifyRulesContrast(page, "04-extra");
     await button("기본 규칙으로").click();
     await button("확인 단계로").click();
     await page.waitForURL("**/review");
@@ -282,6 +549,7 @@ try {
     assert.ok(created.ok(), `POST ${created.status()}: ${created.ok() ? "" : await created.text()}`);
     const payload = created.request().postDataJSON();
     assert.equal(payload.songs.length, 3);
+    assert.deepEqual(payload.songs.map((song) => song.clue), [makeSong(0).clue, makeSong(1).clue, "힌트"]);
     assert.deepEqual([payload.songs[0].clipStartSeconds, payload.songs[0].clipEndSeconds], [5, 25]);
     assert.deepEqual([payload.roundTimeLimitSeconds, payload.skipVotesRequired, payload.hintRevealDelaySeconds], [30, 2, 8]);
     await page.waitForURL("**/maps");
@@ -306,6 +574,7 @@ try {
     const updated = await put;
     assert.ok(updated.ok(), `PUT ${updated.status()}: ${updated.ok() ? "" : await updated.text()}`);
     assert.equal(updated.request().postDataJSON().songs[0].title, "수정된 곡 제목");
+    assert.equal(updated.request().postDataJSON().songs[0].clue, makeSong(0).clue);
     await page.waitForURL("**/maps");
     if (real) {
       await page.goto(`${origin}/edit-map/${id}/answers`);

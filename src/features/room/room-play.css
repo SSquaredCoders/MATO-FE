@@ -82,6 +82,11 @@
 .room-play__feed { min-height: 42px; max-height: 210px; overflow: auto; }
 .room-play__feed > p { padding-block: 10px; }
 .room-play__actions { flex-wrap: wrap; }
+.room-play__preference { display: grid; gap: 4px; padding-block: 10px; border-block: 1px solid var(--room-line); }
+.room-play__preference label { display: flex; align-items: center; gap: 8px; min-height: 42px; }
+.room-play .room-play__preference input[type="checkbox"] { width: 18px; height: 18px; min-height: 18px; padding: 0; accent-color: var(--room-accent); }
+.room-play__initial-hint { display: grid; gap: 4px; padding-top: 10px; border-top: 1px solid var(--room-line); }
+.room-play__initial-hint p { color: var(--room-accent); }
 .room-play__notice { padding-block: 6px; border-bottom: 1px solid var(--room-line); }
 .room-play__reveal strong { color: var(--room-accent); margin-right: 5px; }
 .room-play__composer { display: grid; gap: 4px; padding-block: 10px; border-top: 1px solid var(--room-line); background: var(--room-bg); }

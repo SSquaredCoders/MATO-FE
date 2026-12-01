@@ -2645,6 +2645,39 @@ body:has(.qp-shell--workbench),
 .qp-shell--workbench .map-page--editing .map-wizard :is(.field, .toggle-card) {
   min-height: 0;
 }
+.qp-shell--workbench .map-page--editing .map-wizard__rules .toggle-card {
+  border-color: var(--map-line);
+  color: var(--map-text);
+  background: var(--map-panel);
+  box-shadow: none;
+}
+.qp-shell--workbench .map-page--editing .map-wizard__rules .toggle-card strong,
+.qp-shell--workbench .map-page--editing .map-wizard__rules .toggle-card__switch {
+  color: var(--map-text);
+  font-size: 14px;
+}
+.qp-shell--workbench .map-page--editing .map-wizard__rules .toggle-card p {
+  color: var(--map-muted);
+  font-size: 14px;
+}
+.qp-shell--workbench .map-page--editing .map-wizard__rules :is(select, option, input) {
+  border-color: var(--map-line);
+  color: var(--map-text);
+  background: var(--map-bg);
+  box-shadow: none;
+}
+.qp-shell--workbench .map-page--editing .map-wizard__rules :is(select, input):disabled {
+  color: var(--map-muted);
+  opacity: 1;
+  cursor: not-allowed;
+}
+.qp-shell--workbench .map-page--editing .map-wizard__rules input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  min-height: 18px;
+  accent-color: var(--map-accent);
+}
 @media (max-width: 760px) {
   .qp-shell--workbench .map-wizard__steps { gap: 1px; }
   .qp-shell--workbench .map-wizard__steps li { font-size: 12px; }

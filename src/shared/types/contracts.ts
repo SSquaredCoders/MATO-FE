@@ -144,6 +144,7 @@ export interface RoomSnapshot {
   skipVoterNicknames: string[];
   currentPrompt: string;
   currentHint: string | null;
+  currentInitialHint?: string | null;
   hintRevealAt: string | null;
   roundEndsAt: string | null;
   lastEvent: string;
