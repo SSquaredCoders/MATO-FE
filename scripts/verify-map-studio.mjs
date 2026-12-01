@@ -194,9 +194,109 @@ async function fillSong(page, index) {
   await page.locator("#song-field-answers").fill(song.answers.join(", "));
 }
 
+async function verifyYoutubeTitles(browser, viewport) {
+  const { page, writes } = await preparePage(browser, viewport, []);
+  const cases = [
+    {
+      title: " , You Are My Everything , 유아마이에브리띵, You Are My Everything, , ",
+      artist: "Artist A, Artist B",
+      work: " Work A, Work B ",
+      sources: ["artist", "work"],
+      expectedTitle: "You Are My Everything",
+      expectedAnswersText: "You Are My Everything, 유아마이에브리띵, Artist A, Artist B, Work A, Work B",
+    },
+    {
+      title: " First title, Second title ",
+      artist: "Artist only",
+      sources: ["title", "artist"],
+      expectedTitle: "First title",
+      expectedAnswersText: "Artist only",
+    },
+    {
+      title: " Single title ",
+      artist: "Solo artist",
+      sources: [],
+      expectedTitle: "Single title",
+      expectedAnswersText: "Single title",
+    },
+    {
+      title: " , , ",
+      artist: "Empty title artist",
+      sources: ["artist"],
+      expectedTitle: "",
+      expectedAnswersText: "Empty title artist",
+      editedTitle: "Manual, title",
+    },
+  ];
+  await page.route("**/api/songs/bulk-meta", (route) => route.fulfill({
+    json: cases.map(() => ({
+      youtubeUrl: makeSong(0).audioSourceValue, title: "Fetched title", artist: "Fetched artist", success: true,
+    })),
+  }));
+  await page.goto(`${origin}/create-map/basics`);
+  const wizard = page.locator(".map-wizard");
+  const button = (name) => wizard.getByRole("button", { name, exact: true });
+  const next = () => button("다음").click();
+  await page.locator("#map-field-name").fill("YouTube title aliases");
+  await page.locator("#map-field-description").fill("Comma-separated title verification");
+  await next();
+  await wizard.getByLabel("유튜브 URL (한 줄에 하나씩)").fill(
+    cases.map(() => makeSong(0).audioSourceValue).join("\n"),
+  );
+  await button("메타데이터 자동 조회").click();
+  const results = wizard.getByRole("region", { name: "유튜브 조회 결과" });
+  const titleInput = results.getByRole("textbox").nth(0);
+  const sourceLabels = { title: "제목", artist: "가수", work: "작품" };
+  for (const [index, testCase] of cases.entries()) {
+    await titleInput.fill(testCase.title);
+    await results.getByRole("textbox", { name: "가수", exact: true }).fill(testCase.artist);
+    if (testCase.work) await results.getByRole("textbox", { name: "작품", exact: true }).fill(testCase.work);
+    for (const source of testCase.sources) await button(`${sourceLabels[source]}을 정답에 포함`).click();
+    if (index === 0) {
+      await page.locator("#youtube-title-hint").waitFor({ state: "visible" });
+      assert.equal(await titleInput.getAttribute("aria-describedby"), "youtube-title-hint");
+      await measure(page, "02-youtube-titles", 3);
+    }
+    if (index < cases.length - 1) await button("다음 결과").click();
+  }
+  await button(`${cases.length}곡 담기`).click();
+  const displayedTitles = await wizard.locator(".map-wizard__song-title").allTextContents();
+  assert.equal(displayedTitles[0], "1. You Are My Everything");
+  assert.equal(displayedTitles[1], "2. First title");
+  await next();
+  for (const testCase of cases) {
+    assert.equal(await page.locator("#song-field-title").inputValue(), testCase.expectedTitle);
+    assert.equal(await page.locator("#song-field-answers").inputValue(), testCase.expectedAnswersText);
+    assert.equal(await page.locator("#song-field-artist").inputValue(), testCase.artist);
+    await page.locator("#song-field-clue").fill("Test clue");
+    if (testCase.editedTitle) {
+      await next();
+      await page.locator("#song-field-title[aria-invalid=true]").waitFor();
+      await page.locator("#song-field-title").fill(testCase.editedTitle);
+    }
+    await next();
+  }
+  await page.waitForURL("**/rules");
+  await button("확인 단계로").click();
+  await button("맵 만들기").click();
+  await page.waitForURL("**/maps");
+  assert.equal(writes.length, 1);
+  assert.deepEqual(
+    writes[0].body.songs.map(({ title, artist, answers }) => ({ title, artist, answers })),
+    cases.map((testCase) => ({
+      title: testCase.editedTitle ?? testCase.expectedTitle,
+      artist: testCase.artist,
+      answers: testCase.expectedAnswersText.split(", "),
+    })),
+  );
+  console.log(`Passed mocked YouTube title aliases at ${viewport.width}px: trimmed unique aliases, first display title, title toggle off, single/empty titles, unchanged artist/work and manual title`);
+  await page.context().close();
+}
+
 const browser = await chromium.launch({ channel: process.env.MATO_BROWSER_CHANNEL || "msedge" });
 try {
   for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
+    if (!real) await verifyYoutubeTitles(browser, viewport);
     const { page, writes, nonce } = real ? await localPage(browser, viewport) : await preparePage(browser, viewport, [mapSummary]);
     page.setDefaultTimeout(10000);
     if (!real) await page.goto(`${origin}/maps`);

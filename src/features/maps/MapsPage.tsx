@@ -1999,8 +1999,11 @@ export default function MapsPage() {
     }
 
     const newRows: SongDraftRow[] = validEntries.map((entry) => {
+      const titles = [...new Set(
+        entry.title.split(",").map((title) => title.trim()).filter(Boolean),
+      )];
       const answers: string[] = [];
-      if (entry.answerType.includes("title")) answers.push(entry.title);
+      if (entry.answerType.includes("title")) answers.push(...titles);
       if (entry.answerType.includes("artist")) answers.push(entry.artist);
       if (entry.answerType.includes("work") && entry.work.trim())
         answers.push(entry.work.trim());
@@ -2008,7 +2011,7 @@ export default function MapsPage() {
       return {
         id: `song-${Date.now()}-${Math.random().toString(16).slice(2)}`,
         clue: "",
-        title: entry.title,
+        title: titles[0] ?? "",
         artist: entry.artist,
         answersText: answers.join(", "),
         audioSourceType: "youtube" as const,

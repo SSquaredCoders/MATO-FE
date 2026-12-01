@@ -93,7 +93,11 @@ export function YoutubeImportResults({ entries, onChange, onToggle, onRemove, on
         {SOURCES.map((field) => (
           <label className="field" key={field}>
             <span>{SOURCE_LABELS[field]}</span>
-            <input value={entry[field]} onChange={(event) => onChange(index, field, event.target.value)} />
+            <input value={entry[field]} onChange={(event) => onChange(index, field, event.target.value)}
+              aria-describedby={field === "title" ? "youtube-title-hint" : undefined} />
+            {field === "title" && <small className="field__hint" id="youtube-title-hint">
+              쉼표로 여러 제목을 입력할 수 있습니다. '제목을 정답에 포함'을 켜면 모두 정답으로 인정되며, 첫 번째 제목이 표시됩니다.
+            </small>}
           </label>
         ))}
         <div className="map-wizard__tools" role="group" aria-label="정답으로 사용할 항목">
