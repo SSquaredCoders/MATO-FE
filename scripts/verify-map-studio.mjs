@@ -242,7 +242,7 @@ async function verifyYoutubeTitles(browser, viewport) {
       sources: ["artist", "work"],
       expectedTitle: "You Are My Everything",
       expectedAnswersText: "You Are My Everything, 유아마이에브리띵, Artist A, Artist B, Work A, Work B",
-      expectedClue: "*** *** ** **********",
+      expectedInitialHint: "ㅇㅇㅁㅇㅇㅂㄹㄸ",
     },
     {
       title: " First title, Second title ",
@@ -250,7 +250,7 @@ async function verifyYoutubeTitles(browser, viewport) {
       sources: ["title", "artist"],
       expectedTitle: "First title",
       expectedAnswersText: "Artist only",
-      expectedClue: "***** *****",
+      expectedInitialHint: "",
     },
     {
       title: " Single title ",
@@ -258,7 +258,7 @@ async function verifyYoutubeTitles(browser, viewport) {
       sources: [],
       expectedTitle: "Single title",
       expectedAnswersText: "Single title",
-      expectedClue: "****** *****",
+      expectedInitialHint: "",
     },
     {
       title: " , , ",
@@ -266,9 +266,8 @@ async function verifyYoutubeTitles(browser, viewport) {
       sources: ["artist"],
       expectedTitle: "",
       expectedAnswersText: "Empty title artist",
-      expectedClue: "",
+      expectedInitialHint: "",
       editedTitle: "Manual, title",
-      editedClue: "******, *****",
     },
     {
       title: " , 봄날, Spring Day, 봄날 ",
@@ -276,7 +275,7 @@ async function verifyYoutubeTitles(browser, viewport) {
       sources: [],
       expectedTitle: "봄날",
       expectedAnswersText: "봄날, Spring Day",
-      expectedClue: "ㅂㄴ",
+      expectedInitialHint: "ㅂㄴ",
     },
   ];
   await page.route("**/api/songs/bulk-meta", (route) => route.fulfill({
@@ -315,16 +314,19 @@ async function verifyYoutubeTitles(browser, viewport) {
   assert.equal(displayedTitles[0], "1. You Are My Everything");
   assert.equal(displayedTitles[1], "2. First title");
   await next();
-  for (const testCase of cases) {
+  for (const [index, testCase] of cases.entries()) {
     assert.equal(await page.locator("#song-field-title").inputValue(), testCase.expectedTitle);
     assert.equal(await page.locator("#song-field-answers").inputValue(), testCase.expectedAnswersText);
     assert.equal(await page.locator("#song-field-artist").inputValue(), testCase.artist);
-    assert.equal(await page.locator("#song-field-clue").inputValue(), testCase.expectedClue);
+    assert.equal(await page.locator("#song-field-clue").inputValue(), "", "ordinary hints are not auto-filled");
+    assert.equal(await page.locator("#song-field-initial-hint").inputValue(), testCase.expectedInitialHint);
+    await page.locator("#song-field-clue").fill(`일반 힌트 ${index + 1}`);
     if (testCase.editedTitle) {
       await next();
       await page.locator("#song-field-title[aria-invalid=true]").waitFor();
       await page.locator("#song-field-title").fill(testCase.editedTitle);
-      assert.equal(await page.locator("#song-field-clue").inputValue(), testCase.editedClue);
+      assert.equal(await page.locator("#song-field-clue").inputValue(), `일반 힌트 ${index + 1}`);
+      assert.equal(await page.locator("#song-field-initial-hint").inputValue(), testCase.expectedInitialHint);
     }
     await next();
   }
@@ -335,19 +337,19 @@ async function verifyYoutubeTitles(browser, viewport) {
   assert.equal(writes.length, 1);
   assert.deepEqual(
     writes[0].body.songs.map(({ title, artist, answers, clue }) => ({ title, artist, answers, clue })),
-    cases.map((testCase) => ({
+    cases.map((testCase, index) => ({
       title: testCase.editedTitle ?? testCase.expectedTitle,
       artist: testCase.artist,
       answers: testCase.expectedAnswersText.split(", "),
-      clue: testCase.editedClue ?? testCase.expectedClue,
+      clue: `일반 힌트 ${index + 1}`,
     })),
   );
   console.log(`Passed mocked YouTube title aliases at ${viewport.width}px: trimmed unique aliases, first display title, title toggle off, single/empty titles, unchanged artist/work and manual title`);
-  console.log(`Passed YouTube auto hints at ${viewport.width}px: representative title only, Korean initials and masked English`);
+  console.log(`Passed separate YouTube initial hints at ${viewport.width}px: Korean answers only, ordinary hints remain manual`);
   await page.context().close();
 }
 
-async function verifyHintEditing(browser, viewport) {
+async function verifyInitialHintEditing(browser, viewport) {
   const { page, writes } = await preparePage(browser, viewport, []);
   await page.goto(`${origin}/create-map/basics`);
   const wizard = page.locator(".map-wizard");
@@ -355,7 +357,9 @@ async function verifyHintEditing(browser, viewport) {
   const next = () => button("다음").click();
   const title = page.locator("#song-field-title");
   const clue = page.locator("#song-field-clue");
-  await page.locator("#map-field-name").fill("자동 초성 힌트");
+  const answers = page.locator("#song-field-answers");
+  const initialHint = page.locator("#song-field-initial-hint");
+  await page.locator("#map-field-name").fill("별도 초성 힌트");
   await page.locator("#map-field-description").fill("수동 힌트를 보존합니다.");
   await next();
   await button("+ 빈 곡").click();
@@ -363,25 +367,36 @@ async function verifyHintEditing(browser, viewport) {
   await button("조회 없이 링크 담기").click();
   await next();
   assert.equal(await clue.inputValue(), "");
-  for (const [value, expected] of [
-    ["까딱 빠져 쐐기", "ㄲㄸ ㅃㅈ ㅆㄱ"],
-    ["봄날".normalize("NFD"), "ㅂㄴ"],
-    [" 봄날 (Spring Day) 2026 ", "ㅂㄴ (****** ***) ****"],
-    ["", ""],
-    ["봄날", "ㅂㄴ"],
-  ]) {
-    await title.fill(value);
-    assert.equal(await clue.inputValue(), expected);
-  }
+  await title.fill("봄날");
+  assert.equal(await clue.inputValue(), "", "editing a title never fills the ordinary hint");
+  assert.equal(await initialHint.inputValue(), "", "display title alone is not an answer");
+  assert.equal(await initialHint.evaluate((input) => input.readOnly), true);
+  await page.getByText("한국어 정답이 없어 초성 힌트가 없습니다.", { exact: true }).waitFor();
   await clue.fill("수동 힌트");
-  await clue.fill("ㅂㄴ");
-  await title.fill("첫눈");
-  assert.equal(await clue.inputValue(), "ㅂㄴ", "a manual hint matching the old auto hint stays manual");
+  await title.fill("Lemon");
+  await page.locator("#song-field-artist").fill("다른 한국어 가수");
+  for (const [value, expected] of [
+    ["", ""],
+    ["Lemon, さくら, 桜, 2026", ""],
+    ["Lemon, 레몬", "ㄹㅁ"],
+    ["봄날, 레몬", "ㅂㄴ"],
+    [` , ${"봄날".normalize("NFD")}, Lemon`, "ㅂㄴ"],
+    ["English, 까딱 빠져 쐐기", "ㄲㄸ ㅃㅈ ㅆㄱ"],
+    ["English, 봄날 (Spring Day) 2026", "ㅂㄴ (****** ***) ****"],
+    ["BTS 다이너마이트 2.0 (Remix) ♥", "*** ㄷㅇㄴㅁㅇㅌ *.* (*****) *"],
+    ["봄날 😀 + ♥", "ㅂㄴ * * *"],
+    ["English, ㄹㅁ, 레몬", "ㄹㅁ"],
+    ["English, ㄳ, 레몬", "ㄹㅁ"],
+  ]) {
+    await answers.fill(value);
+    assert.equal(await initialHint.inputValue(), expected);
+    assert.equal(await clue.inputValue(), "수동 힌트", "answer edits never overwrite the ordinary hint");
+  }
   await clue.fill("");
-  await title.fill("밤하늘");
+  await title.fill("Lemon");
+  await answers.fill("Lemon, 레몬");
   assert.equal(await clue.inputValue(), "", "deliberately cleared hints are not overwritten");
-  await page.locator("#song-field-artist").fill("가수");
-  await page.locator("#song-field-answers").fill("밤하늘");
+  assert.equal(await initialHint.inputValue(), "ㄹㅁ");
   await next();
   await page.locator("#song-field-clue[aria-invalid=true]").waitFor();
   await clue.fill("수동 힌트");
@@ -389,39 +404,45 @@ async function verifyHintEditing(browser, viewport) {
   await page.locator("#song-field-source").fill(makeSong(0).audioSourceValue);
   await button("정답 입력으로").click();
   await next();
-  await title.fill("봄날");
-  assert.equal(await clue.inputValue(), "ㅂㄴ");
-  await title.fill("첫눈");
-  assert.equal(await clue.inputValue(), "ㅊㄴ");
+  await title.fill("さくら");
+  assert.equal(await clue.inputValue(), "");
+  await answers.fill("さくら, 사쿠라");
+  assert.equal(await initialHint.inputValue(), "ㅅㅋㄹ");
+  await clue.fill("일본의 봄 노래");
   await page.locator("#song-field-artist").fill("가수");
-  await page.locator("#song-field-answers").fill("첫눈");
-  await measure(page, "03-auto-hint", 4);
+  await measure(page, "03-initial-hint", 5);
   await button("이전 곡").click();
   assert.equal(await clue.inputValue(), "수동 힌트");
   await button("다음 곡").click();
-  assert.equal(await clue.inputValue(), "ㅊㄴ");
+  assert.equal(await clue.inputValue(), "일본의 봄 노래");
   await next();
   await button("확인 단계로").click();
   await button("맵 만들기").click();
   await page.waitForURL("**/maps");
   const created = writes[0].body;
-  assert.deepEqual(created.songs.map((song) => song.clue), ["수동 힌트", "ㅊㄴ"]);
-  assert.ok(created.songs.every((song) => !("isClueAuto" in song)), "hint provenance is draft-only");
+  assert.deepEqual(created.songs.map((song) => song.clue), ["수동 힌트", "일본의 봄 노래"]);
+  assert.deepEqual(created.songs.map((song) => song.answers), [["Lemon", "레몬"], ["さくら", "사쿠라"]]);
+  assert.ok(created.songs.every((song) => !("initialHint" in song)), "initial hints are derived, not stored in the map");
   await page.route(/\/api\/v2\/maps\/1(?:\?|$)/, (route) =>
     route.request().method() === "GET"
       ? route.fulfill({ json: { ...created, id: 1, songCount: 2 } })
       : route.fallback());
   await page.goto(`${origin}/edit-map/1/answers`);
+  assert.equal(await initialHint.inputValue(), "ㄹㅁ");
   await title.fill("변경한 제목");
+  await answers.fill("Lemon, 봄날, 레몬");
+  assert.equal(await initialHint.inputValue(), "ㅂㄴ");
   assert.equal(await clue.inputValue(), "수동 힌트");
   await button("다음 곡").click();
   await title.fill("봄날");
-  assert.equal(await clue.inputValue(), "ㅊㄴ", "saved auto hints must not change on title edits");
+  assert.equal(await initialHint.inputValue(), "ㅅㅋㄹ", "initial hints use answers rather than the changed title");
+  assert.equal(await clue.inputValue(), "일본의 봄 노래", "saved hints are preserved");
   await wizard.getByRole("button", { name: "5. 확인 및 저장", exact: true }).click();
   await button("변경 저장").click();
   await page.waitForURL("**/maps");
-  assert.deepEqual(writes[1].body.songs.map((song) => song.clue), ["수동 힌트", "ㅊㄴ"]);
-  console.log(`Passed hint editing/save at ${viewport.width}px: blank/link songs, title updates, mixed text, manual/cleared hints and saved hints preserved`);
+  assert.deepEqual(writes[1].body.songs.map((song) => song.clue), ["수동 힌트", "일본의 봄 노래"]);
+  assert.deepEqual(writes[1].body.songs[0].answers, ["Lemon", "봄날", "레몬"]);
+  console.log(`Passed initial-hint editing/save at ${viewport.width}px: first Korean answer, NFC/initials/mixed text, title independence, manual/cleared/saved ordinary hints preserved`);
   await page.context().close();
 }
 
@@ -430,7 +451,7 @@ try {
   for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
     if (!real) {
       await verifyYoutubeTitles(browser, viewport);
-      await verifyHintEditing(browser, viewport);
+      await verifyInitialHintEditing(browser, viewport);
     }
     const { page, writes, nonce } = real ? await localPage(browser, viewport) : await preparePage(browser, viewport, [mapSummary]);
     page.setDefaultTimeout(10000);
@@ -485,7 +506,7 @@ try {
     await next();
     await page.locator("#song-field-title[aria-invalid=true]").waitFor();
     await fillSong(page, 0);
-    await measure(page, "03-answers", 4);
+    await measure(page, "03-answers", 5);
     await button("음원·미리듣기·구간 설정").click();
     await measure(page, "03-source", 2);
     await button("미리듣기·구간").click();

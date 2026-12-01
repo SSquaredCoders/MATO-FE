@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { MAP_STEPS, MapSongRow, MapWizard, YoutubeImportResults, type MapStep } from "./MapWizard";
 import type { YouTubePlayer } from "./types";
-import { buildTitleHint } from "./utils";
+import { buildAnswerInitialHint } from "./utils";
 import {
   createMap,
   deleteMap,
@@ -43,7 +43,6 @@ interface MapFeedback {
 interface SongDraftRow {
   id: string;
   clue: string;
-  isClueAuto: boolean;
   title: string;
   artist: string;
   answersText: string;
@@ -309,7 +308,6 @@ function createBlankSongRow(): SongDraftRow {
   return {
     id: `song-${Date.now()}-${Math.random().toString(16).slice(2)}`,
     clue: "",
-    isClueAuto: true,
     title: "",
     artist: "",
     answersText: "",
@@ -327,7 +325,6 @@ function mapSongToDraft(song: MapSongDefinition): SongDraftRow {
   return {
     id: `song-${Date.now()}-${Math.random().toString(16).slice(2)}`,
     clue: song.clue,
-    isClueAuto: false,
     title: song.title,
     artist: song.artist,
     answersText: song.answers.join(", "),
@@ -545,8 +542,7 @@ function parseImportRows(rawRows: Array<Array<string | number | null | undefined
       ...createBlankSongRow(),
       title,
       artist,
-      clue: clue.trim() ? clue : buildTitleHint(title),
-      isClueAuto: !clue.trim(),
+      clue,
       answersText,
       audioSourceType,
       audioSourceValue: sourceValue,
@@ -1472,8 +1468,8 @@ function collectMapFormIssues(
     {
       field: "clue",
       isInvalid: (song) => !song.clue,
-      message: (position) => `${position}번 곡의 힌트를 입력해 주세요.`,
-      fieldMessage: "힌트 문구를 입력해 주세요.",
+      message: (position) => `${position}번 곡의 일반 힌트를 입력해 주세요.`,
+      fieldMessage: "일반 힌트를 입력해 주세요.",
     },
     {
       field: "source",
@@ -1856,12 +1852,7 @@ export default function MapsPage() {
     setSongRows((current) =>
       current.map((row) => {
         if (row.id !== rowId) return row;
-        const nextRow = { ...row, [field]: value };
-        if (field === "clue") nextRow.isClueAuto = false;
-        if (field === "title" && row.isClueAuto && typeof value === "string") {
-          nextRow.clue = buildTitleHint(value);
-        }
-        return nextRow;
+        return { ...row, [field]: value };
       }),
     );
   };
@@ -2016,8 +2007,7 @@ export default function MapsPage() {
 
       return {
         id: `song-${Date.now()}-${Math.random().toString(16).slice(2)}`,
-        clue: buildTitleHint(titles[0] ?? ""),
-        isClueAuto: true,
+        clue: "",
         title: titles[0] ?? "",
         artist: entry.artist,
         answersText: answers.join(", "),
@@ -2356,6 +2346,7 @@ export default function MapsPage() {
 
   const activeSongRow =
     songRows.find((row) => row.id === selectedSongRowId) ?? songRows[0];
+  const initialHint = buildAnswerInitialHint(activeSongRow?.answersText.split(",") ?? []);
   const activeSongIndex = activeSongRow
     ? songRows.findIndex((row) => row.id === activeSongRow.id)
     : -1;
@@ -3428,7 +3419,7 @@ export default function MapsPage() {
 
                   <div className="grid grid--two">
                     <label className="field">
-                      <span>힌트 문구 <em>필수</em></span>
+                      <span>일반 힌트 <em>필수</em></span>
                       <input
                         id="song-field-clue"
                         value={activeSongRow.clue}
@@ -3440,11 +3431,11 @@ export default function MapsPage() {
                           getFieldIssue("clue", activeSongIndex),
                           "song-field-clue-hint",
                         )}
-                        placeholder="예: ㅂㄴ"
+                        placeholder="예: 일본 드라마의 주제가입니다."
                         required
                       />
                       <small className="field__hint" id="song-field-clue-hint">
-                        제목의 한글은 초성으로, 그 외 글자·숫자는 *로 채웁니다. 직접 수정한 힌트는 유지됩니다.
+                        직접 작성하는 힌트입니다. 초성 힌트와 별도로 공개됩니다.
                       </small>
                       <MapFieldError
                         fieldId="song-field-clue"
@@ -3481,6 +3472,21 @@ export default function MapsPage() {
                       />
                     </label>
                   </div>
+                  <label className="field">
+                    <span>초성 힌트 <small>자동</small></span>
+                    <input
+                      id="song-field-initial-hint"
+                      value={initialHint}
+                      readOnly
+                      aria-describedby="song-field-initial-hint-help"
+                      placeholder="한국어 정답을 입력하면 초성 힌트가 표시됩니다."
+                    />
+                    <small className="field__hint" id="song-field-initial-hint-help">
+                      {initialHint
+                        ? "첫 번째 한국어 정답에서 만듭니다. 게임 시작 전에 보기를 선택한 플레이어에게만 공개됩니다."
+                        : "한국어 정답이 없어 초성 힌트가 없습니다."}
+                    </small>
+                  </label>
                 </section>
 
                   <button className="button button--ghost" type="button" onClick={() => setMediaPanel("source")}>음원·미리듣기·구간 설정</button>

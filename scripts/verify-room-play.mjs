@@ -4,16 +4,205 @@ import { join } from "node:path";
 import { chromium } from "playwright";
 
 const api = "http://localhost:8080";
-const app = "http://localhost:5173";
+const app = process.env.MATO_FE_URL || "http://localhost:5173";
 const artifactDir = process.env.ROOM_SCREENSHOTS;
 const fixture = process.env.ROOM_PLAYER_FIXTURE === "1";
+const hintsFixture = process.env.ROOM_HINT_FIXTURE === "1";
 const channel = process.env.PLAYWRIGHT_CHROMIUM_CHANNEL;
 const browser = await chromium.launch(channel ? { channel } : {});
 const roomName = `플레이검증-${randomUUID().slice(0, 8)}`;
 const host = "xxx";
 const roomUrl = `${app}/room/${encodeURIComponent(roomName)}`;
 
-try {
+async function verifyInitialHints() {
+  const nicknames = ["초성방장", "초성참가자"];
+  const contexts = await Promise.all([
+    browser.newContext({ viewport: { width: 1440, height: 900 } }),
+    browser.newContext({ viewport: { width: 375, height: 812 } }),
+  ]);
+  const pages = await Promise.all(contexts.map((context) => context.newPage()));
+  const [hostPage, guestPage] = pages;
+  const peers = new Set();
+  const sent = [];
+  let messageId = 0;
+  let snapshot = {
+    roomName, hostNickname: nicknames[0], phase: "LOBBY",
+    map: { id: 1, name: "별도 초성 힌트 검증", songCount: 4, difficulty: "normal", visibility: "private" },
+    maxParticipants: 6, round: 0, totalRounds: 4,
+    songOrderMode: "author-order", answerMode: "single-lock", roundFlowMode: "advance-on-correct",
+    roundTimeLimitSeconds: 30, skipVotesRequired: 2, configuredSkipVotesRequired: 2,
+    hintRevealDelaySeconds: 8, currentSkipVotes: 0, skipVoterNicknames: [],
+    currentPrompt: "", currentHint: null, currentInitialHint: null, hintRevealAt: null,
+    roundEndsAt: null, lastEvent: "", currentReveal: null, showMediaControls: false,
+    currentAudioSourceType: null, currentAudioSourceValue: null, currentAudioSourceLabel: null,
+    currentClipStartSeconds: null, currentClipEndSeconds: null,
+    participants: nicknames.map((nickname, index) => ({
+      id: String(index + 1), nickname, ready: false, score: 0, connected: true,
+    })),
+  };
+  const broadcast = (type = "room.snapshot") => {
+    const body = JSON.stringify({
+      type, roomName, serverTimestamp: new Date().toISOString(),
+      payload: { snapshot, message: "", actorNickname: null, accepted: null, chatMessage: null },
+    });
+    for (const peer of peers) {
+      if (peer.subscription) peer.socket.send(
+        `MESSAGE\nsubscription:${peer.subscription}\nmessage-id:${++messageId}\ncontent-type:application/json\n\n${body}\0`,
+      );
+    }
+  };
+  const update = (patch, type) => {
+    snapshot = { ...snapshot, ...patch };
+    broadcast(type);
+  };
+  const both = (fn) => Promise.all(pages.map(fn));
+  const checkbox = (page) => page.getByRole("checkbox", { name: "초성 힌트 보기", exact: true });
+  const hint = (page) => page.getByRole("region", { name: "초성 힌트", exact: true });
+  const joined = async (page) => {
+    try {
+      await page.waitForFunction(() => {
+        const input = document.querySelector("#room-answer");
+        return input && !input.disabled;
+      }, null, { timeout: 10000 });
+    } catch (error) {
+      throw new Error(`${error.message}\n${await page.locator("body").innerText()}\nSent: ${JSON.stringify(sent)}`, { cause: error });
+    }
+  };
+  const capture = async (label) => {
+    await both(async (page) => {
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      if (artifactDir) await page.screenshot({
+        path: join(artifactDir, `room-initial-${page.viewportSize().width}-${label}.png`), fullPage: true,
+      });
+    });
+  };
+  for (const [index, page] of pages.entries()) {
+    await page.addInitScript((user) => {
+      localStorage.setItem("mato-auth-session", JSON.stringify({
+        state: { user, accessToken: null }, version: 0,
+      }));
+    }, { id: index + 1, userId: `initial-hint-${index}`, nickname: nicknames[index], role: "USER" });
+    await page.route("**/api/**", (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (!path.startsWith("/api/")) return route.continue();
+      assert.equal(route.request().method(), "GET", "personal preferences must not write to the API");
+      if (path.startsWith("/api/v2/rooms/")) return route.fulfill({ json: snapshot });
+      if (path === "/api/v2/lobby/rooms") return route.fulfill({ json: [] });
+      return route.fulfill({ status: 404, json: {} });
+    });
+    await page.routeWebSocket("**/ws/game", (socket) => {
+      const peer = { socket, subscription: null };
+      peers.add(peer);
+      socket.onClose(() => peers.delete(peer));
+      socket.onMessage((data) => {
+        if (process.env.ROOM_TRACE === "1") console.log("Hint fixture frame:", String(data));
+        for (const raw of String(data).split("\0")) {
+          const frame = raw.trimStart();
+          if (frame.startsWith("CONNECT") || frame.startsWith("STOMP")) {
+            socket.send("CONNECTED\nversion:1.2\nheart-beat:0,0\n\n\0");
+          } else if (frame.startsWith("SUBSCRIBE")) {
+            peer.subscription = frame.match(/\nid:([^\n]+)/)[1];
+          } else if (frame.startsWith("SEND")) {
+            const event = JSON.parse(frame.slice(frame.indexOf("\n\n") + 2));
+            sent.push(event);
+            if (event.type === "room.ready.set") {
+              snapshot = { ...snapshot, participants: snapshot.participants.map((player) =>
+                player.nickname === event.payload.nickname ? { ...player, ready: event.payload.ready } : player) };
+            } else if (event.type === "game.start") {
+              snapshot = { ...snapshot, phase: "COUNTDOWN" };
+            }
+            broadcast();
+          } else if (frame.startsWith("DISCONNECT")) {
+            const receipt = frame.match(/\nreceipt:([^\n]+)/)?.[1];
+            if (receipt) socket.send(`RECEIPT\nreceipt-id:${receipt}\n\n\0`);
+          }
+        }
+      });
+    });
+  }
+  try {
+    await both((page) => page.goto(roomUrl));
+    await both(joined);
+    for (const page of pages) assert.equal(await checkbox(page).isChecked(), false, "default off for every player");
+    await checkbox(guestPage).check();
+    assert.equal(await checkbox(hostPage).isChecked(), false, "the guest does not change the host preference");
+    await both((page) => page.reload());
+    await both(joined);
+    assert.equal(await checkbox(hostPage).isChecked(), false);
+    assert.equal(await checkbox(guestPage).isChecked(), true, "waiting-room refresh keeps the guest choice");
+    await capture("waiting");
+    await guestPage.getByRole("button", { name: "준비 완료", exact: true }).click();
+    await hostPage.getByRole("button", { name: "게임 시작", exact: true }).click();
+    await both((page) => page.getByRole("heading", { name: "곧 시작합니다", exact: true }).waitFor());
+    for (const page of pages) assert.equal(await checkbox(page).isDisabled(), true);
+
+    update({
+      phase: "PLAYING", round: 1, currentHint: "직접 작성한 일반 힌트",
+      currentInitialHint: null, hintRevealAt: new Date(Date.now() + 60000).toISOString(),
+    }, "game.round.started");
+    await both((page) => page.getByText(/^힌트 공개까지/).waitFor());
+    await both((page) => hint(page).waitFor({ state: "hidden" }));
+    for (const page of pages) assert.equal(await checkbox(page).count(), 0, "choices are pregame-only");
+    await capture("before-reveal");
+
+    update({ hintRevealAt: new Date(Date.now() - 1000).toISOString() });
+    await both((page) => page.getByText("직접 작성한 일반 힌트", { exact: true }).waitFor());
+    await both((page) => hint(page).waitFor({ state: "hidden" }));
+    update({ currentInitialHint: "ㄹㅁ" });
+    await hint(guestPage).getByText("ㄹㅁ", { exact: true }).waitFor();
+    assert.equal(await hint(hostPage).count(), 0);
+    await capture("guest-on");
+    await both((page) => page.reload());
+    await both(joined);
+    await hint(guestPage).getByText("ㄹㅁ", { exact: true }).waitFor();
+    assert.equal(await hint(hostPage).count(), 0, "playing refresh preserves each player's choice");
+
+    update({ round: 2, currentInitialHint: null, currentHint: "한국어 정답이 없는 문제의 일반 힌트" }, "game.round.started");
+    await both((page) => page.getByText("한국어 정답이 없는 문제의 일반 힌트", { exact: true }).waitFor());
+    await both((page) => hint(page).waitFor({ state: "hidden" }));
+    delete snapshot.currentInitialHint;
+    update({ round: 3, currentHint: "구 서버의 일반 힌트" }, "game.round.started");
+    await both((page) => page.getByText("구 서버의 일반 힌트", { exact: true }).waitFor());
+    await both((page) => hint(page).waitFor({ state: "hidden" }));
+    update({
+      round: 4, currentHint: null, currentInitialHint: "ㅅㅋㄹ",
+      hintRevealAt: new Date(Date.now() + 60000).toISOString(),
+    }, "game.round.started");
+    await both((page) => page.getByText("라운드 4/4", { exact: true }).waitFor());
+    await hint(guestPage).getByText("ㅅㅋㄹ", { exact: true }).waitFor();
+    assert.equal(await hint(hostPage).count(), 0);
+    await both((page) => page.getByText("공개된 힌트가 없습니다.", { exact: true }).waitFor());
+
+    update({ phase: "LOBBY", currentHint: null, currentInitialHint: null, hintRevealAt: null });
+    await both((page) => checkbox(page).waitFor());
+    await checkbox(hostPage).check();
+    await checkbox(guestPage).uncheck();
+    await both((page) => page.reload());
+    await both(joined);
+    assert.equal(await checkbox(hostPage).isChecked(), true);
+    assert.equal(await checkbox(guestPage).isChecked(), false);
+    await hostPage.getByRole("button", { name: "게임 시작", exact: true }).click();
+    await both((page) => page.getByRole("heading", { name: "곧 시작합니다", exact: true }).waitFor());
+    update({
+      phase: "PLAYING", round: 1, currentHint: "다시 시작한 일반 힌트",
+      currentInitialHint: "ㅂㄴ", hintRevealAt: new Date(Date.now() - 1000).toISOString(),
+    }, "game.round.started");
+    await hint(hostPage).getByText("ㅂㄴ", { exact: true }).waitFor();
+    await guestPage.getByText("다시 시작한 일반 힌트", { exact: true }).waitFor();
+    assert.equal(await hint(guestPage).count(), 0);
+    await capture("host-on");
+    for (const event of sent) {
+      assert.ok(["room.join", "room.ready.set", "game.start"].includes(event.type), `unexpected broadcast: ${event.type}`);
+      assert.deepEqual(Object.keys(event.payload).sort(), event.type === "room.ready.set" ? ["nickname", "ready"] : ["nickname"]);
+    }
+    console.log("Passed two-player initial hints: default off, independent host/guest choices, pregame-only toggle, refresh persistence, server-authoritative reveal, null/legacy fields and ordinary hints unchanged.");
+    console.log("Passed privacy checks: no preference API writes or WebSocket broadcasts; desktop/mobile have no horizontal overflow.");
+  } finally {
+    await Promise.all(contexts.map((context) => context.close()));
+  }
+}
+
+async function verifyLiveRoom() {
   const map = await fetch(`${api}/api/v2/maps/5?includeSongs=true&viewer=${host}`).then((res) => res.json());
   const created = await fetch(`${api}/api/v2/rooms`, {
     method: "POST",
@@ -172,6 +361,11 @@ try {
   assert.equal(await desktop.locator(".room-playback").count(), 0);
   console.log("Real Spring: Korean room direct guest join, ready, start, 10 rounds, answer reveal and final results passed.");
   for (const page of pages) await button(page, "나가기").click();
+}
+
+try {
+  if (hintsFixture) await verifyInitialHints();
+  else await verifyLiveRoom();
 } finally {
   await browser.close();
 }

@@ -7,20 +7,27 @@ import {
   BULK_IMPORT_HEADER_ALIASES,
 } from "./constants";
 
+const HANGUL_INITIALS = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
+
 export function formatHintText(clue: string) {
   return clue.replace(/^\s*(문제|힌트)\s*:\s*/u, "").trim();
 }
 
 export function buildTitleHint(title: string): string {
-  const initials = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
   return Array.from(title.normalize("NFC").trim(), (character) => {
     const syllable = character.charCodeAt(0) - 0xac00;
     if (syllable >= 0 && syllable <= 0xd7a3 - 0xac00) {
-      return initials[Math.floor(syllable / 588)];
+      return HANGUL_INITIALS[Math.floor(syllable / 588)];
     }
-    if (initials.includes(character)) return character;
-    return /[\p{L}\p{N}]/u.test(character) ? "*" : character;
+    if (HANGUL_INITIALS.includes(character)) return character;
+    return /[\s\p{P}]/u.test(character) ? character : "*";
   }).join("");
+}
+
+export function buildAnswerInitialHint(answers: readonly string[]): string {
+  const answer = answers.map((value) => value.normalize("NFC").trim()).find((value) =>
+    /[가-힣]/u.test(value) || Array.from(value).some((character) => HANGUL_INITIALS.includes(character)));
+  return answer ? buildTitleHint(answer) : "";
 }
 
 export function createBlankSongDefinition(): MapSongDefinition {
