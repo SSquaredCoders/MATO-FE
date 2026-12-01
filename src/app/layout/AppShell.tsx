@@ -1,7 +1,9 @@
 import React from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { APP_TITLE } from "../../shared/config/env";
+import { isAdminUser } from "../../shared/auth/permissions";
 import { useAuthStore } from "../../shared/auth/useAuthStore";
+import { useAppNoticeStore } from "../../shared/store/useAppNoticeStore";
 import { getProgression, useProgressionStore } from "../../shared/store/useProgressionStore";
 
 interface AppShellProps {
@@ -14,13 +16,19 @@ const links = [
   { to: "/account", label: "내 정보" },
 ];
 
+const adminLink = { to: "/admin", label: "관리자" };
+
 export function AppShell({ children }: AppShellProps) {
   const location = useLocation();
   const authUser = useAuthStore((state) => state.user);
+  const notice = useAppNoticeStore((state) => state.notice);
+  const clearNotice = useAppNoticeStore((state) => state.clearNotice);
   const totalXp = useProgressionStore((state) => state.totalXp);
   const beats = useProgressionStore((state) => state.beats);
   const progression = getProgression(totalXp);
+  const navLinks = isAdminUser(authUser) ? [...links, adminLink] : links;
   const isRoomRoute = /^\/rooms?\//.test(location.pathname);
+  const isAdminRoute = location.pathname.startsWith("/admin");
   const isWorkbenchRoute =
     location.pathname.startsWith("/maps") ||
     location.pathname === "/map-list" ||
@@ -56,8 +64,27 @@ export function AppShell({ children }: AppShellProps) {
       document.title = `${APP_TITLE} · 내 정보`;
       return;
     }
+    if (isAdminRoute) {
+      document.title = `${APP_TITLE} · 관리자`;
+      return;
+    }
     document.title = `${APP_TITLE} · 게임 로비`;
-  }, [isAccountRoute, isRoomRoute, isWorkbenchRoute, location.pathname]);
+  }, [isAccountRoute, isAdminRoute, isRoomRoute, isWorkbenchRoute, location.pathname]);
+
+  React.useEffect(() => {
+    // A closed-room notice explains the redirect to the lobby; it is stale once the user moves on.
+    const current = useAppNoticeStore.getState().notice;
+    if (current?.kind === "room-closed" && location.pathname !== "/") {
+      useAppNoticeStore.getState().clearNotice();
+    }
+  }, [location.pathname]);
+
+  React.useEffect(() => {
+    const current = useAppNoticeStore.getState().notice;
+    if (authUser && current?.kind === "user-banned") {
+      useAppNoticeStore.getState().clearNotice();
+    }
+  }, [authUser]);
 
   return (
     <div className={shellClassName}>
@@ -71,7 +98,7 @@ export function AppShell({ children }: AppShellProps) {
         </NavLink>
 
         <nav className="qp-tabs" aria-label="주 메뉴">
-          {links.map((link) => (
+          {navLinks.map((link) => (
             <NavLink
               key={link.to}
               className={({ isActive }) =>
@@ -100,6 +127,13 @@ export function AppShell({ children }: AppShellProps) {
       </header>
 
       <main className="shell__content qp-content">{children}</main>
+
+      {notice && (
+        <div className={`app-notice app-notice--${notice.kind}`} role="alert">
+          <p>{notice.message}</p>
+          <button type="button" onClick={clearNotice}>닫기</button>
+        </div>
+      )}
     </div>
   );
 }

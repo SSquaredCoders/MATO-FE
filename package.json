@@ -11,7 +11,8 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "verify:room-clip-range": "node scripts/verify-room-clip-range.mjs",
-    "verify:signup-recovery": "node scripts/verify-signup-recovery.mjs"
+    "verify:signup-recovery": "node scripts/verify-signup-recovery.mjs",
+    "verify:admin": "node scripts/verify-admin.mjs"
   },
   "dependencies": {
     "@stomp/stompjs": "^7.0.0",

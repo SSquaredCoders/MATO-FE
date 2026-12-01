@@ -1,4 +1,5 @@
 import { API_BASE_URL } from "../config/env";
+import { handleAccessRejection } from "../auth/accessRejection";
 import { useAuthStore } from "../auth/useAuthStore";
 
 export class ApiError extends Error {
@@ -26,12 +27,29 @@ const errorGuidance: Record<string, { fallback: string; next: string }> = {
   MAP_NOT_FOUND: { fallback: "맵을 찾을 수 없습니다.", next: "맵 목록을 다시 확인해 주세요." },
   ROOM_ALREADY_EXISTS: { fallback: "이미 존재하는 방 이름입니다.", next: "다른 방 이름을 입력해 주세요." },
   ROOM_FULL: { fallback: "방이 가득 찼습니다.", next: "다른 방을 선택해 주세요." },
+  USER_BANNED: { fallback: "이용이 제한된 계정입니다.", next: "문의가 필요하면 운영자에게 연락해 주세요." },
+  IP_BANNED: { fallback: "현재 접속한 IP에서는 서비스를 이용할 수 없습니다.", next: "문의가 필요하면 운영자에게 연락해 주세요." },
+  ADMIN_REQUIRED: { fallback: "관리자 권한이 필요합니다.", next: "관리자 계정으로 로그인해 주세요." },
+  ADMIN_PROTECTED: { fallback: "관리자 계정은 차단할 수 없습니다.", next: "" },
 };
 
-function isReadableMessage(message: unknown): message is string {
+export function isReadableMessage(message: unknown): message is string {
   return typeof message === "string" && message.trim().length > 0 &&
     message.length <= 300 && /[가-힣]/u.test(message) &&
     !/[{}<>]|[A-Z]{2,}_[A-Z_]+|\b(?:Exception|stack trace|SQL|SELECT)\b/iu.test(message);
+}
+
+export function resolveErrorMessage(status: number, code: string | undefined, rawMessage: unknown) {
+  const hint = code && Object.prototype.hasOwnProperty.call(errorGuidance, code)
+    ? errorGuidance[code]
+    : undefined;
+  return status >= 500
+    ? "서버에 문제가 발생했습니다. 잠시 후 다시 시도해 주세요."
+    : hint
+        ? `${isReadableMessage(rawMessage) ? rawMessage.trim() : hint.fallback}${hint.next ? ` ${hint.next}` : ""}`
+        : isReadableMessage(rawMessage)
+          ? rawMessage.trim()
+          : "요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.";
 }
 
 export async function throwApiError(response: Response): Promise<never> {
@@ -46,16 +64,8 @@ export async function throwApiError(response: Response): Promise<never> {
     ? payload as { errorCode?: unknown; message?: unknown }
     : null;
   const code = typeof data?.errorCode === "string" ? data.errorCode : undefined;
-  const hint = code && Object.prototype.hasOwnProperty.call(errorGuidance, code)
-    ? errorGuidance[code]
-    : undefined;
-  const message = response.status >= 500
-    ? "서버에 문제가 발생했습니다. 잠시 후 다시 시도해 주세요."
-    : hint
-        ? `${isReadableMessage(data?.message) ? data.message.trim() : hint.fallback}${hint.next ? ` ${hint.next}` : ""}`
-        : isReadableMessage(data?.message)
-          ? data.message.trim()
-          : "요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.";
+  const message = resolveErrorMessage(response.status, code, data?.message);
+  handleAccessRejection(code, message);
   throw new ApiError(response.status, message, code);
 }
 

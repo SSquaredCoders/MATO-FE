@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { loginUser, logoutUser, registerUser } from "../../shared/api/auth";
 import { useAuthStore } from "../../shared/auth/useAuthStore";
+import { useAppNoticeStore } from "../../shared/store/useAppNoticeStore";
 import { useSessionStore } from "../../shared/store/useSessionStore";
 
 type AccountMode = "login" | "register";
@@ -30,6 +31,9 @@ export default function AccountPage() {
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const noticeMessage = useAppNoticeStore((state) => state.notice?.message);
+  // Ban rejections already appear in the app-wide notice; avoid announcing the same text twice.
+  const visibleError = error && error !== noticeMessage ? error : null;
 
   const resetFeedback = () => {
     setMessage(null);
@@ -168,7 +172,7 @@ export default function AccountPage() {
         </div>
 
         {message ? <p className="footnote account-page__message">{message}</p> : null}
-        {error ? <p role="alert" className="app-error account-page__error">{error}</p> : null}
+        {visibleError ? <p role="alert" className="app-error account-page__error">{visibleError}</p> : null}
       </section>
     );
   }
@@ -304,7 +308,7 @@ export default function AccountPage() {
       )}
 
       {message ? <p className="footnote account-page__message">{message}</p> : null}
-      {error ? <p role="alert" className="app-error account-page__error">{error}</p> : null}
+      {visibleError ? <p role="alert" className="app-error account-page__error">{visibleError}</p> : null}
     </section>
   );
 }
