@@ -7,6 +7,7 @@ import LobbyPage from "./features/lobby/LobbyPage";
 const RoomPage = lazy(() => import("./features/room/RoomPage"));
 const MapsPage = lazy(() => import("./features/maps/MapsPage"));
 const AccountPage = lazy(() => import("./features/account/AccountPage"));
+const AdminPage = lazy(() => import("./features/admin/AdminPage"));
 
 function RouteFallback() {
     return (
@@ -38,6 +39,7 @@ export default function App() {
                         <Route path="/logout" element={<AccountPage />} />
                         <Route path="/update-user" element={<AccountPage />} />
                         <Route path="/delete-user" element={<AccountPage />} />
+                        <Route path="/admin" element={<AdminPage />} />
                         <Route path="/create-room" element={<Navigate replace to="/" />} />
                         <Route
                             path="/update-room/:roomName"

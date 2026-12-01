@@ -4,8 +4,10 @@ import { useNavigate, useParams } from "react-router-dom";
 import RoomPlayback from "./RoomPlayback";
 import "./room-play.css";
 import { fetchRoomSnapshot } from "../../shared/api/rooms";
+import { isReadableMessage } from "../../shared/api/http";
 import { useAuthStore } from "../../shared/auth/useAuthStore";
 import { useRoomRealtime } from "../../shared/realtime/useRoomRealtime";
+import { useAppNoticeStore } from "../../shared/store/useAppNoticeStore";
 import {
   type GameReward,
   useProgressionStore,
@@ -55,6 +57,8 @@ function formatHintText(clue: string) {
 function isPregamePhase(phase: GamePhase | undefined) {
   return phase === "LOBBY" || phase === "COUNTDOWN";
 }
+
+const ROOM_CLOSED_MESSAGE = "관리자가 방을 종료했습니다. 로비에서 다른 방을 선택해 주세요.";
 
 export default function RoomPage() {
   const navigate = useNavigate();
@@ -135,8 +139,26 @@ export default function RoomPage() {
   const { publishEvent } = useRoomRealtime({
     roomName,
     onConnectionChange: setConnection,
+    onRejected: (rejection) => {
+      setFeedback(
+        rejection.code === "UNAUTHORIZED"
+          ? "로그인 정보가 만료되어 게스트로 다시 연결합니다."
+          : rejection.message,
+      );
+    },
     onEnvelope: (envelope: ServerEnvelope<RoomEventPayload>) => {
       queryClient.invalidateQueries({ queryKey: ["lobby-rooms"] });
+
+      if (envelope.type === "room.closed") {
+        const closedMessage = envelope.payload?.message;
+        queryClient.removeQueries({ queryKey: ["room", roomName] });
+        useAppNoticeStore.getState().showNotice({
+          kind: "room-closed",
+          message: isReadableMessage(closedMessage) ? closedMessage.trim() : ROOM_CLOSED_MESSAGE,
+        });
+        navigate("/");
+        return;
+      }
 
       const { snapshot, actorNickname, chatMessage, message, accepted } = envelope.payload;
       if (snapshot) {

@@ -170,7 +170,49 @@ body:has(.qp-shell--app) { height: auto; }
   overflow-wrap: anywhere;
 }
 
+.qp-shell--app .app-notice {
+  position: fixed;
+  top: 68px;
+  left: 50%;
+  z-index: 70;
+  width: min(560px, calc(100vw - 24px));
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 12px 12px 14px;
+  border: 1px solid var(--lobby-line);
+  border-left: 3px solid #ffb4ad;
+  border-radius: 6px;
+  color: var(--lobby-text);
+  background: var(--lobby-surface);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  transform: translateX(-50%);
+}
+.qp-shell--app .app-notice--room-closed { border-left-color: var(--lobby-accent); }
+.qp-shell--app .app-notice p {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  color: var(--lobby-text);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.qp-shell--app .app-notice button {
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--lobby-line);
+  border-radius: 4px;
+  color: var(--lobby-text);
+  background: var(--lobby-raised);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
 @media (max-width: 760px) {
+  .qp-shell--app .app-notice { top: auto; bottom: 12px; }
   .qp-shell--app .qp-topbar {
     grid-template-columns: 1fr auto;
     gap: 0 8px;

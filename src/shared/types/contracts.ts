@@ -178,6 +178,7 @@ export type ServerEventType =
   | "game.answer.rejected"
   | "game.score.changed"
   | "game.finished"
+  | "room.closed"
   | "error";
 
 export interface JoinRoomPayload {
@@ -245,4 +246,54 @@ export interface ServerEnvelope<TPayload = RoomEventPayload> {
   roomName: string;
   payload: TPayload;
   serverTimestamp: string;
+}
+
+export interface AdminPage<TItem> {
+  items: TItem[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+export interface AdminUser {
+  id: number;
+  userId: string;
+  nickname: string;
+  role: string;
+  banned: boolean;
+  bannedAt: string | null;
+  banReason: string | null;
+  signupIp: string | null;
+  lastLoginIp: string | null;
+  lastLoginAt: string | null;
+  createdAt: string | null;
+}
+
+export interface AdminBanRequest {
+  reason?: string;
+}
+
+export interface AdminIpBan {
+  id: number;
+  ip: string;
+  reason: string | null;
+  createdBy: string | null;
+  createdAt: string | null;
+}
+
+export interface AdminIpBanRequest {
+  ip: string;
+  reason?: string;
+}
+
+export type AdminMapVersion = "v2" | "legacy";
+
+export interface AdminMap {
+  id: number;
+  version: AdminMapVersion;
+  name: string;
+  createdBy: string | null;
+  visibility: string | null;
+  createdAt: string | null;
 }
