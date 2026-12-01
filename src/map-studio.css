@@ -1925,13 +1925,13 @@ body:has(.qp-shell--workbench) {
 }
 
 .qp-shell--workbench {
-  --map-bg: #101216;
-  --map-panel: #181a20;
-  --map-raised: #20232a;
-  --map-line: #383c45;
-  --map-text: #e8ebf0;
-  --map-muted: #b7bfca;
-  --map-accent: #79b8ff;
+  --map-bg: #101114;
+  --map-panel: #191b20;
+  --map-raised: #24272d;
+  --map-line: #383b42;
+  --map-text: #f0f1f3;
+  --map-muted: #bec1c8;
+  --map-accent: #a8c7fa;
   --map-error: #ff9a91;
   color: var(--map-text);
   color-scheme: dark;
@@ -2553,7 +2553,7 @@ html:has(.qp-shell--workbench),
 body:has(.qp-shell--workbench),
 #root:has(.qp-shell--workbench) {
   color: #e8ebf0 !important;
-  background: #101216 !important;
+  background: #101114 !important;
 }
 .qp-shell--workbench .map-page--editing,
 .qp-shell--workbench .map-page--editing * {

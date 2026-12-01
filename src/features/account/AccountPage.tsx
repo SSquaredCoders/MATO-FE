@@ -115,7 +115,7 @@ export default function AccountPage() {
 
   if (!authReady) {
     return (
-      <section className="panel stack">
+      <section className="panel stack account-page">
         <p className="eyebrow">계정</p>
         <h2>로그인 상태를 확인하고 있습니다.</h2>
         <p className="footnote">잠시만 기다리면 바로 이어서 사용할 수 있습니다.</p>
@@ -142,8 +142,8 @@ export default function AccountPage() {
           현재 계정을 기준으로 채워집니다.
         </p>
 
-        <div className="grid grid--two">
-          <article className="panel account-page__card">
+        <div className="account-page__sections">
+          <article className="account-page__card">
             <p className="eyebrow">바로 가기</p>
             <h3>지금 바로 이어서 작업할 수 있습니다.</h3>
             <div className="button-row">
@@ -156,7 +156,7 @@ export default function AccountPage() {
             </div>
           </article>
 
-          <article className="panel account-page__card">
+          <article className="account-page__card">
             <p className="eyebrow">세션</p>
             <h3>현재 브라우저 로그인 상태</h3>
             <div className="button-row">
@@ -168,7 +168,7 @@ export default function AccountPage() {
         </div>
 
         {message ? <p className="footnote account-page__message">{message}</p> : null}
-        {error ? <p className="footnote account-page__error">{error}</p> : null}
+        {error ? <p role="alert" className="app-error account-page__error">{error}</p> : null}
       </section>
     );
   }
@@ -304,7 +304,7 @@ export default function AccountPage() {
       )}
 
       {message ? <p className="footnote account-page__message">{message}</p> : null}
-      {error ? <p className="footnote account-page__error">{error}</p> : null}
+      {error ? <p role="alert" className="app-error account-page__error">{error}</p> : null}
     </section>
   );
 }

@@ -282,7 +282,7 @@ export default function RoomPage() {
           <p className="eyebrow">방 오류</p>
           <h2>방 정보를 불러오지 못했습니다.</h2>
         </div>
-        <p className="footnote">{(roomQuery.error as Error).message}</p>
+        <p role="alert" className="app-error">{(roomQuery.error as Error).message}</p>
         <div className="button-row">
           <button className="button" onClick={() => navigate("/")}>
             로비로 돌아가기
@@ -531,7 +531,7 @@ export default function RoomPage() {
         <button type="button" className="room-button room-button--quiet" onClick={leave}>나가기</button>
       </header>
       {!canSendMessage && <p role="status">{connection === "connected" ? "입장 확인 중" : connectionLabels[connection]}</p>}
-      {feedback && <p role="alert" className="room-play__notice">{feedback}</p>}
+      {feedback && <p role="alert" className="room-play__notice app-error">{feedback}</p>}
 
       <div className="room-play__layout">
         <section className="room-play__stage" aria-label="게임 무대">

@@ -236,12 +236,7 @@ function formatMapErrorMessage(error: Error | null) {
     return "맵을 저장하지 못했습니다. 입력한 내용을 다시 확인해 주세요.";
   }
 
-  try {
-    const parsed = JSON.parse(error.message) as { message?: string };
-    return parsed.message?.trim() || error.message;
-  } catch {
-    return error.message;
-  }
+  return error.message;
 }
 
 function createBlankSongDefinition(): MapSongDefinition {
@@ -2671,7 +2666,7 @@ export default function MapsPage() {
         </div>
 
         {mapsQuery.error ? (
-          <p className="footnote">{(mapsQuery.error as Error).message}</p>
+          <p role="alert" className="app-error">{(mapsQuery.error as Error).message}</p>
         ) : null}
       </section>
 
@@ -2825,7 +2820,7 @@ export default function MapsPage() {
                   </button>
                 </div>
 
-                {deleteError ? <p className="footnote">{deleteError.message}</p> : null}
+                {deleteError ? <p role="alert" className="app-error">{deleteError.message}</p> : null}
 
                 <div className="field map-toolbar map-toolbar__search">
                   <span>곡 검색</span>
@@ -2951,7 +2946,7 @@ export default function MapsPage() {
       ) : null}
 
       {editorMode !== "overview" && (isEditorLoading ? (
-        <p role={selectedMapQuery.isError ? "alert" : "status"}>
+        <p role={selectedMapQuery.isError ? "alert" : "status"} className={selectedMapQuery.isError ? "app-error" : undefined}>
           {!routeMapId || !Number.isSafeInteger(routeMapId) || routeMapId < 1
             ? "올바른 맵 주소가 아닙니다."
             : selectedMapQuery.isError ? formatMapErrorMessage(selectedMapQuery.error) : "맵을 불러오는 중입니다."}
@@ -3296,7 +3291,7 @@ export default function MapsPage() {
                             : "mp3, wav 같은 음원 파일을 업로드할 수 있습니다."}
                       </p>
                       {activeSongRow.uploadError ? (
-                        <p className="footnote">{activeSongRow.uploadError}</p>
+                        <p role="alert" className="app-error">{activeSongRow.uploadError}</p>
                       ) : null}
                       <MapFieldError
                         fieldId="song-field-source"
@@ -3638,7 +3633,7 @@ export default function MapsPage() {
                   {formIssues.map((issue) => <li key={issue.message}><button type="button" onClick={() => revealIssue(issue)}>{issue.message}</button></li>)}
                 </ul></>
               ) : <p>모든 필수 항목을 입력했습니다.</p>}
-              {submitError && <p role="alert" className="map-studio__error">{formatMapErrorMessage(submitError)}</p>}
+              {submitError && <p role="alert" className="app-error">{formatMapErrorMessage(submitError)}</p>}
               <div className="map-wizard__tools">
                 <button type="button" className="button button--ghost" onClick={handleResetEditor} disabled={isSaving}>
                   {isEditMode ? "변경 되돌리기" : "입력 초기화"}
@@ -3646,7 +3641,7 @@ export default function MapsPage() {
                 {isEditMode && <button type="button" className="button button--ghost" onClick={handleDeleteSelectedMap}
                   disabled={deleteMapMutation.isPending || isSaving}>맵 삭제</button>}
               </div>
-              {deleteError && <p role="alert">{deleteError.message}</p>}
+              {deleteError && <p role="alert" className="app-error">{deleteError.message}</p>}
             </>
           )}
         </MapWizard>

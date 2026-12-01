@@ -301,7 +301,7 @@ export default function LobbyPage() {
             </label>
 
             {mapsQuery.error || createRoomMutation.error ? (
-              <p className="qp-modal__message qp-modal__message--error">
+              <p role="alert" className="qp-modal__message qp-modal__message--error app-error">
                 {((createRoomMutation.error || mapsQuery.error) as Error).message}
               </p>
             ) : null}

@@ -41,7 +41,9 @@ try {
     }
     await form.getByRole("button", { name: "회원가입 후 바로 로그인" }).click();
 
-    const detail = failure.endsWith("network") ? "Failed to fetch" : "Fixture API error";
+    const detail = failure.endsWith("network")
+      ? "서버에 연결할 수 없습니다. 연결 상태를 확인한 후 다시 시도해 주세요."
+      : "요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.";
     if (failure === "none") {
       await page.waitForURL("**/maps");
       assert.deepEqual(posts, [register, login]);

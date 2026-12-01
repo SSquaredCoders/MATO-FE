@@ -6,7 +6,6 @@ import LobbyPage from "./features/lobby/LobbyPage";
 
 const RoomPage = lazy(() => import("./features/room/RoomPage"));
 const MapsPage = lazy(() => import("./features/maps/MapsPage"));
-const RoadmapPage = lazy(() => import("./features/roadmap/RoadmapPage"));
 const AccountPage = lazy(() => import("./features/account/AccountPage"));
 
 function RouteFallback() {
@@ -33,7 +32,6 @@ export default function App() {
                         <Route path="/my-maps" element={<MapsPage />} />
                         <Route path="/create-map/*" element={<MapsPage />} />
                         <Route path="/edit-map/:mapId/*" element={<MapsPage />} />
-                        <Route path="/roadmap" element={<RoadmapPage />} />
                         <Route path="/account" element={<AccountPage />} />
                         <Route path="/login" element={<AccountPage />} />
                         <Route path="/signup" element={<AccountPage />} />

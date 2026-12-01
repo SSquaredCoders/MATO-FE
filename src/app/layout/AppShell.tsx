@@ -11,7 +11,6 @@ interface AppShellProps {
 const links = [
   { to: "/", label: "게임 로비" },
   { to: "/maps", label: "맵 만들기" },
-  { to: "/roadmap", label: "게임 방법" },
   { to: "/account", label: "내 정보" },
 ];
 
@@ -21,25 +20,27 @@ export function AppShell({ children }: AppShellProps) {
   const totalXp = useProgressionStore((state) => state.totalXp);
   const beats = useProgressionStore((state) => state.beats);
   const progression = getProgression(totalXp);
-  const isRoomRoute = location.pathname.startsWith("/room/");
+  const isRoomRoute = /^\/rooms?\//.test(location.pathname);
   const isWorkbenchRoute =
     location.pathname.startsWith("/maps") ||
+    location.pathname === "/map-list" ||
+    location.pathname === "/my-maps" ||
     location.pathname.startsWith("/create-map") ||
     location.pathname.startsWith("/edit-map");
   const isLobbyRoute = location.pathname === "/";
-  const isGuideRoute = location.pathname.startsWith("/roadmap");
   const isAccountRoute =
     location.pathname.startsWith("/account") ||
     location.pathname.startsWith("/login") ||
-    location.pathname.startsWith("/signup");
+    location.pathname.startsWith("/signup") ||
+    ["/logout", "/update-user", "/delete-user"].includes(location.pathname);
 
   const shellClassName = isRoomRoute
-    ? "shell qp-shell shell--room qp-shell--room"
+    ? "shell qp-shell qp-shell--app shell--room qp-shell--room"
     : isWorkbenchRoute
-      ? "shell qp-shell shell--workbench qp-shell--workbench"
+      ? "shell qp-shell qp-shell--app shell--workbench qp-shell--workbench"
       : isLobbyRoute
-        ? "shell qp-shell qp-shell--lobby"
-        : "shell qp-shell";
+        ? "shell qp-shell qp-shell--app qp-shell--lobby"
+        : "shell qp-shell qp-shell--app";
 
   React.useEffect(() => {
     if (isRoomRoute) {
@@ -51,16 +52,12 @@ export function AppShell({ children }: AppShellProps) {
       document.title = `${APP_TITLE} · 맵 만들기`;
       return;
     }
-    if (isGuideRoute) {
-      document.title = `${APP_TITLE} · 게임 방법`;
-      return;
-    }
     if (isAccountRoute) {
       document.title = `${APP_TITLE} · 내 정보`;
       return;
     }
     document.title = `${APP_TITLE} · 게임 로비`;
-  }, [isAccountRoute, isGuideRoute, isRoomRoute, isWorkbenchRoute, location.pathname]);
+  }, [isAccountRoute, isRoomRoute, isWorkbenchRoute, location.pathname]);
 
   return (
     <div className={shellClassName}>

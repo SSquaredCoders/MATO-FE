@@ -214,17 +214,18 @@ async function checkViewport(viewport) {
     await page.getByRole("button", { name: "빠른 입장" }).click();
     await page.waitForURL(/\/room\//);
     await page.goto(origin);
-    await page.getByRole("link", { name: "게임 방법" }).click();
-    await page.locator(".timeline").waitFor();
+    assert.equal(await page.getByRole("link", { name: "게임 방법" }).count(), 0);
+    await page.getByRole("link", { name: "내 정보" }).click();
+    await page.locator(".account-page").waitFor();
     const otherRoute = await page.evaluate(() => ({
       lobby: Boolean(document.querySelector(".qp-shell--lobby")),
       header: getComputedStyle(document.querySelector(".qp-topbar")).backgroundImage,
       body: getComputedStyle(document.body).backgroundColor,
     }));
     assert.equal(otherRoute.lobby, false);
-    assert.match(otherRoute.header, /linear-gradient/);
-    assert.notEqual(otherRoute.body, "rgb(16, 17, 20)");
-    console.log(`${viewport.width}px: ${measurements.baseSize} base, ${measurements.rowHeight}px row, ${measurements.separator} separator, max radius ${Math.max(...measurements.radii)}px; states, contrast and route isolation passed`);
+    assert.equal(otherRoute.header, "none");
+    assert.equal(otherRoute.body, "rgb(16, 17, 20)");
+    console.log(`${viewport.width}px: ${measurements.baseSize} base, ${measurements.rowHeight}px row, ${measurements.separator} separator, max radius ${Math.max(...measurements.radii)}px; states, contrast and shared theme passed`);
   } finally {
     await page.close();
   }

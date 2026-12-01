@@ -1,4 +1,4 @@
-import { apiFetch, requestJson, requestVoid } from "./http";
+import { apiFetch, requestJson, requestVoid, throwApiError } from "./http";
 import type {
   CreateMapRequest,
   MapAudioAsset,
@@ -82,8 +82,7 @@ export async function uploadMapAudioFile(file: File) {
   });
 
   if (!response.ok) {
-    const message = await response.text();
-    throw new Error(message || "File upload failed.");
+    await throwApiError(response);
   }
 
   return (await response.json()) as MapAudioAsset;

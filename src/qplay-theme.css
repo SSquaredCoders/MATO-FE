@@ -1185,8 +1185,7 @@ body:has(.qp-shell--lobby) { height: auto; }
 .qp-shell--lobby .qp-logo__bubble::after,
 .qp-shell--lobby .qp-logo__name small,
 .qp-shell--lobby .qp-player-mini__face,
-.qp-shell--lobby .qp-player-mini__xp,
-.qp-shell--lobby .qp-tab--disabled { display: none; }
+.qp-shell--lobby .qp-player-mini__xp { display: none; }
 .qp-shell--lobby .qp-logo__name strong { color: var(--lobby-text); font-size: 17px; }
 .qp-shell--lobby .qp-tabs { align-items: center; gap: 4px; min-width: 0; }
 .qp-shell--lobby .qp-tab {

@@ -1,5 +1,5 @@
 import type { AuthUser, LoginRequest, RegisterRequest } from "../auth/types";
-import { apiFetch, requestJson } from "./http";
+import { apiFetch, requestJson, requestVoid, throwApiError } from "./http";
 
 export function fetchCurrentUser() {
   return requestJson<AuthUser>("/api/users/me");
@@ -12,15 +12,14 @@ export async function loginUser(payload: LoginRequest) {
   });
 
   if (!response.ok) {
-    const message = await response.text();
-    throw new Error(message || "Login failed.");
+    await throwApiError(response);
   }
 
   const user = (await response.json()) as AuthUser;
   const authorization = response.headers.get("Authorization");
 
   if (!authorization?.startsWith("Bearer ")) {
-    throw new Error("Access token was not returned.");
+    throw new Error("로그인 정보를 확인할 수 없습니다. 다시 로그인해 주세요.");
   }
 
   return {
@@ -36,13 +35,8 @@ export function registerUser(payload: RegisterRequest) {
   });
 }
 
-export async function logoutUser() {
-  const response = await apiFetch("/api/users/logout", {
+export function logoutUser() {
+  return requestVoid("/api/users/logout", {
     method: "POST",
   });
-
-  if (!response.ok) {
-    const message = await response.text();
-    throw new Error(message || "Logout failed.");
-  }
 }

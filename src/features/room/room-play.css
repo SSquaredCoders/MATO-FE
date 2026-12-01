@@ -1,24 +1,12 @@
-body:has(.qp-shell--room), .qp-shell.qp-shell--room {
-  background: #101318;
-}
-
-.qp-shell.qp-shell--room {
-  width: 100%;
-  min-height: 100dvh;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-}
-.qp-shell--room .qp-topbar { display: none; }
 .qp-shell--room .qp-content { padding: 0; min-width: 0; }
 
 .room-play {
-  --room-bg: #101318;
-  --room-surface: #191e26;
-  --room-line: #343c47;
-  --room-text: #f0f3f7;
-  --room-muted: #b7c1ce;
-  --room-accent: #65e0ba;
+  --room-bg: #101114;
+  --room-surface: #191b20;
+  --room-line: #383b42;
+  --room-text: #f0f1f3;
+  --room-muted: #bec1c8;
+  --room-accent: #a8c7fa;
   position: relative;
   width: min(100%, 1120px);
   min-width: 0;
