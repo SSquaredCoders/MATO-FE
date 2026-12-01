@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { MAP_STEPS, MapSongRow, MapWizard, YoutubeImportResults, type MapStep } from "./MapWizard";
 import type { YouTubePlayer } from "./types";
+import { buildTitleHint } from "./utils";
 import {
   createMap,
   deleteMap,
@@ -42,6 +43,7 @@ interface MapFeedback {
 interface SongDraftRow {
   id: string;
   clue: string;
+  isClueAuto: boolean;
   title: string;
   artist: string;
   answersText: string;
@@ -307,6 +309,7 @@ function createBlankSongRow(): SongDraftRow {
   return {
     id: `song-${Date.now()}-${Math.random().toString(16).slice(2)}`,
     clue: "",
+    isClueAuto: true,
     title: "",
     artist: "",
     answersText: "",
@@ -324,6 +327,7 @@ function mapSongToDraft(song: MapSongDefinition): SongDraftRow {
   return {
     id: `song-${Date.now()}-${Math.random().toString(16).slice(2)}`,
     clue: song.clue,
+    isClueAuto: false,
     title: song.title,
     artist: song.artist,
     answersText: song.answers.join(", "),
@@ -541,7 +545,8 @@ function parseImportRows(rawRows: Array<Array<string | number | null | undefined
       ...createBlankSongRow(),
       title,
       artist,
-      clue,
+      clue: clue.trim() ? clue : buildTitleHint(title),
+      isClueAuto: !clue.trim(),
       answersText,
       audioSourceType,
       audioSourceValue: sourceValue,
@@ -1849,14 +1854,15 @@ export default function MapsPage() {
     value: string | boolean | null,
   ) => {
     setSongRows((current) =>
-      current.map((row) =>
-        row.id === rowId
-          ? {
-              ...row,
-              [field]: value,
-            }
-          : row,
-      ),
+      current.map((row) => {
+        if (row.id !== rowId) return row;
+        const nextRow = { ...row, [field]: value };
+        if (field === "clue") nextRow.isClueAuto = false;
+        if (field === "title" && row.isClueAuto && typeof value === "string") {
+          nextRow.clue = buildTitleHint(value);
+        }
+        return nextRow;
+      }),
     );
   };
 
@@ -2010,7 +2016,8 @@ export default function MapsPage() {
 
       return {
         id: `song-${Date.now()}-${Math.random().toString(16).slice(2)}`,
-        clue: "",
+        clue: buildTitleHint(titles[0] ?? ""),
+        isClueAuto: true,
         title: titles[0] ?? "",
         artist: entry.artist,
         answersText: answers.join(", "),
@@ -3431,10 +3438,14 @@ export default function MapsPage() {
                         {...getFieldA11yProps(
                           "song-field-clue",
                           getFieldIssue("clue", activeSongIndex),
+                          "song-field-clue-hint",
                         )}
-                        placeholder="힌트: 일본 애니메이션 오프닝입니다."
+                        placeholder="예: ㅂㄴ"
                         required
                       />
+                      <small className="field__hint" id="song-field-clue-hint">
+                        제목의 한글은 초성으로, 그 외 글자·숫자는 *로 채웁니다. 직접 수정한 힌트는 유지됩니다.
+                      </small>
                       <MapFieldError
                         fieldId="song-field-clue"
                         issue={getFieldIssue("clue", activeSongIndex)}
@@ -3483,7 +3494,7 @@ export default function MapsPage() {
                 <button className="button button--ghost" type="button" onClick={() => setIsRulesOpen(false)}>기본 규칙으로</button>
 <div className="rule-grid">              <article className="toggle-card">
                 <div>
-                  <strong>스킵 투표 인원</strong>
+                  <strong id="map-skip-votes-label">스킵 투표 인원</strong>
                   <p>
                     시간 종료 또는 스킵 규칙일 때 몇 명이 스킵에 동의하면 다음 곡으로
                     넘어갈지 정합니다.
@@ -3491,6 +3502,7 @@ export default function MapsPage() {
                 </div>
                 <input
                   id="map-field-skip-votes"
+                  aria-labelledby="map-skip-votes-label"
                   value={skipVotesRequired}
                   onChange={(event) => setSkipVotesRequired(event.target.value)}
                   {...getFieldA11yProps(
@@ -3537,13 +3549,14 @@ export default function MapsPage() {
                 <p>기본값을 그대로 쓰려면 확인 단계로 넘어가세요.</p>
             <div className="toggle-card">
               <div>
-                <strong>곡 순서</strong>
+                <strong id="map-song-order-label">곡 순서</strong>
                 <p>
                   제작자 순서는 편집기에 보이는 곡 순서를 그대로 쓰고, 랜덤은
                   게임 시작 시마다 순서를 섞습니다.
                 </p>
               </div>
               <select
+                aria-labelledby="map-song-order-label"
                 value={songOrderMode}
                 onChange={(event) =>
                   setSongOrderMode(event.target.value as MapSongOrderMode)
@@ -3577,13 +3590,14 @@ export default function MapsPage() {
 
               <article className="toggle-card">
                 <div>
-                  <strong>문제 모드</strong>
+                  <strong id="map-answer-mode-label">문제 모드</strong>
                   <p>
                     기본은 한 명만 점수를 가져가고, 개인전은 한 문제에서 여러 명이
                     점수를 얻을 수 있습니다.
                   </p>
                 </div>
                 <select
+                  aria-labelledby="map-answer-mode-label"
                   value={answerMode}
                   onChange={(event) => {
                     const nextMode = event.target.value as MapAnswerMode;
@@ -3600,13 +3614,14 @@ export default function MapsPage() {
 
               <article className="toggle-card">
                 <div>
-                  <strong>다음 곡 진행</strong>
+                  <strong id="map-round-flow-label">다음 곡 진행</strong>
                   <p>
                     즉시 넘어가거나, 시간 종료 또는 스킵까지 들은 뒤 넘기도록
                     정합니다.
                   </p>
                 </div>
                 <select
+                  aria-labelledby="map-round-flow-label"
                   value={roundFlowMode}
                   onChange={(event) =>
                     setRoundFlowMode(event.target.value as MapRoundFlowMode)

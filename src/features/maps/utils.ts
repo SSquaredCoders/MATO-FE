@@ -11,6 +11,18 @@ export function formatHintText(clue: string) {
   return clue.replace(/^\s*(문제|힌트)\s*:\s*/u, "").trim();
 }
 
+export function buildTitleHint(title: string): string {
+  const initials = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
+  return Array.from(title.normalize("NFC").trim(), (character) => {
+    const syllable = character.charCodeAt(0) - 0xac00;
+    if (syllable >= 0 && syllable <= 0xd7a3 - 0xac00) {
+      return initials[Math.floor(syllable / 588)];
+    }
+    if (initials.includes(character)) return character;
+    return /[\p{L}\p{N}]/u.test(character) ? "*" : character;
+  }).join("");
+}
+
 export function createBlankSongDefinition(): MapSongDefinition {
   return {
     clue: "",
